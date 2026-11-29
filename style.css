@@ -27,6 +27,7 @@ main{padding-block:16px 96px;display:grid;gap:14px}
 nav.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;z-index:5;padding-bottom:env(safe-area-inset-bottom,0px)}
 nav.tabs button{flex:1;padding:12px 4px;background:none;border:0;font:500 .85rem var(--body);color:var(--mute);cursor:pointer;position:relative}
 nav.tabs button[aria-current="true"]{color:var(--accent);font-weight:700}
+.badge[hidden]{display:none}
 .badge{position:absolute;top:4px;left:calc(50% - 26px);background:var(--accent);color:var(--accent-fg);font-size:.7rem;min-width:18px;height:18px;border-radius:9px;display:grid;place-items:center;padding:0 4px}
 input,select,textarea{font:inherit;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:100%;min-width:0}
 .field{display:grid;gap:4px}

@@ -137,7 +137,7 @@ function render(){
   const notice=!db?`<p class="err">الموقع بعده مو مربوط بقاعدة البيانات.</p>`:"";
   if(tab==="home"){
     el.innerHTML=`${notice}
-      <div class="pcal"><div class="top"><span class="chip">⚡ تسعير سريع</span><h2>شگد سعر سلتك؟</h2><p>الصق رابط سلتك بس، ويوصلك السعر بالدينار شامل الشحن خلال دقائق.</p>
+      <div class="pcal"><div class="top"><span class="chip">⚡ تسعير سريع</span><h2>شگد سعر سلتك؟</h2><p>الصق رابط سلتك بس، ويوصلك سعرها بالدينار خلال دقائق. الشحن ينضاف لمن توصل العراق.</p>
         <button class="btn" type="button" id="goCalc" style="background:#fff;color:#7B1FA2;margin-top:6px">احسب سعر سلتي ←</button></div></div>
       ${IN_APP?"":`<div class="card" style="border:2px solid var(--accent)"><h3>رجعت من شي ان؟ الصق رابط القطعة أو رابط سلتك هنا</h3>
         <div class="field"><input id="hLink" class="ltr" inputmode="url" placeholder="الصق الرابط هنا" aria-label="رابط القطعة"></div>
@@ -220,7 +220,7 @@ function render(){
       return;
     }
     el.innerHTML=`<div class="pcal">
-      <div class="top"><span class="chip">⚡ تسعير سريع</span><h2>شگد سعر سلتك؟</h2><p>الصق رابط سلتك بس، وسعرك بالدينار (شامل الشحن والتوصيل) يوصلك هنا خلال دقائق.</p></div>
+      <div class="top"><span class="chip">⚡ تسعير سريع</span><h2>شگد سعر سلتك؟</h2><p>الصق رابط سلتك بس، وسعرك بالدينار يوصلك هنا خلال دقائق. الشحن ينحسب لمن توصل طلبيتك للعراق.</p></div>
       <div class="card">
         <div class="field"><label for="qLink">رابط سلتك من شي ان</label><input id="qLink" class="ltr" inputmode="url" placeholder="https://onelink.shein.com/..." value="${esc(calcData.link||"")}"></div>
         <button class="btn ghost" type="button" id="qPaste">📋 الصق الرابط</button>
