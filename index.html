@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <header class="bar"><div class="container"><b id="shopName">طلبيتي</b><span style="font-size:.82rem;opacity:.9">من شي ان الإمارات لباب بيتك</span></div></header>
@@ -96,6 +96,34 @@ async function runQuote(){
   else{calcStage="form";calcErr=res&&res.nokey?"التسعير الفوري مو مفعّل بعد. أضف سلتك من «أضف قطعة» وصاحب الصفحة يسعّرها.":(res&&res.reason)||"ما كدرنا نقرا صورة سلتك. جرّب سكرين شوت أوضح وبيه المجموع."}
   if(tab==="calc")render();
 }
+// تسعير فوري: القطع تنقرا من الرابط، والزبون يحدد العدد، والسعر ينحسب بالسيرفر
+async function instantQuote(){
+  calcData.link=(($("qLink")&&$("qLink").value)||calcData.link||"").trim();
+  const lm=calcData.link.match(LINK_RE);
+  if(!lm){calcErr="الصق رابط سلتك من شي ان.";render();return}
+  if(!db){calcErr="الموقع بعده مو مربوط، جرّب بعدين.";render();return}
+  const ph=(($("qPhone")&&$("qPhone").value)||"").trim();
+  if(ph&&!/^(0?7\d{9}|9647\d{9})$/.test(ph.replace(/\D/g,""))){calcErr="اكتب رقم موبايل عراقي صحيح، أو خليه فارغ.";render();return}
+  if(ph){me.phone=ph;store.set("me",me)}
+  calcData.phone=ph;calcErr="";calcStage="loading";render();scrollTo(0,0);
+  let i=0;const adv=()=>{const a=$("qs"+i);if(a){a.classList.remove("on");a.classList.add("done")}i++;const b=$("qs"+i);if(b)b.classList.add("on")};
+  const t1=setTimeout(adv,2500),t2=setTimeout(adv,6000);
+  let res=null;
+  try{const {data,error}=await db.functions.invoke("link-quote",{body:{action:"read",text:calcData.link}});res=error?null:data}catch{}
+  clearTimeout(t1);clearTimeout(t2);
+  if(res&&res.ok){calcData.lq={id:res.id,items:res.items.map(x=>({...x,qty:1})),gone:res.unavailable||[],total:res.total_count};calcStage="pick";render();scrollTo(0,0);return}
+  // ما انقرت: نرجع للتسعير اليدوي حتى الزبون ما يوگف
+  calcStage="form";render();await requestPrice();
+}
+async function confirmPick(){
+  const L=calcData.lq;if(!L)return;
+  const b=$("lqGo");if(b){b.disabled=true;b.textContent="دنحسب السعر…"}
+  let res=null;
+  try{const {data,error}=await db.functions.invoke("link-quote",{body:{action:"price",id:L.id,qty:L.items.map(x=>x.qty),phone:calcData.phone||me.phone||""}});res=error?null:data}catch{}
+  if(!res||!res.ok){calcErr=(res&&res.reason)||"صار خطأ، جرّب مرة ثانية.";if(/انتهت/.test(calcErr)){calcData.lq=null;calcStage="form"}render();return}
+  preq={code:res.code,link:calcData.link,at:Date.now(),priced:{total_aed:+res.total_aed,pieces:+res.pieces}};store.set("preq",preq);
+  calcErr="";calcData={};calcStage="priced";render();scrollTo(0,0);
+}
 async function requestPrice(){
   calcData.link=(($("qLink")&&$("qLink").value)||calcData.link||"").trim();
   const lm=calcData.link.match(LINK_RE);
@@ -168,8 +196,28 @@ function render(){
   }
   if(tab==="calc"){
     if(calcStage==="loading"){
-      el.innerHTML=`<div class="loader"><div class="orb">🚚</div><h3>دنحضّر التسعيرة</h3><p class="sub">تاخذ من ٥ لـ ١٥ ثانية عادةً.</p><div class="bar"><i></i></div>
+      el.innerHTML=`<div class="loader"><div class="orb">🚚</div><h3>دنحضّر التسعيرة</h3><p class="sub">تاخذ من ٥ لـ ٢٠ ثانية عادةً.</p><div class="bar"><i></i></div>
         <div class="steps"><div class="s on" id="qs0"><span class="n">1</span>دنقرأ سلتك…</div><div class="s" id="qs1"><span class="n">2</span>دنحسب الشحن للعراق…</div><div class="s" id="qs2"><span class="n">3</span>دنحوّل الأسعار للدينار…</div></div></div>`;
+      return;
+    }
+    if(calcStage==="pick"&&calcData.lq){
+      const L=calcData.lq,USD=3.6725;
+      const sumUsd=L.items.reduce((a,x)=>a+x.usd*x.qty,0),pcs=L.items.reduce((a,x)=>a+x.qty,0);
+      const e=estimate(sumUsd*USD,pcs,"air"),unit=x=>estimate(x.usd*USD,1,"air").goods;
+      el.innerHTML=`<div class="pcal">
+        <div class="top"><span class="chip">⚡ انقرت سلتك</span><h2>${L.items.length} قطعة بسلتك</h2><p>حدد عدد كل قطعة بـ + و−، وإذا ما تريد قطعة صفّرها.</p></div>
+        <div class="card lq">${L.items.map((x,i)=>`<div class="lqi ${x.qty?"":"off"}">
+          ${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="ph">🛍️</span>`}
+          <div class="inf"><b>${esc(x.name)}</b>${x.attr?`<span class="sub">${esc(x.attr)}</span>`:""}<span class="num">${iqd(unit(x))}</span></div>
+          <div class="qc"><button type="button" class="qb" data-i="${i}" data-d="1" aria-label="زيادة">+</button><output class="num">${x.qty}</output><button type="button" class="qb" data-i="${i}" data-d="-1" aria-label="تقليل">−</button></div></div>`).join("")}
+        ${L.gone.length?`<details><summary class="sub">${L.gone.length} قطعة نافدة بشي ان (ما تنحسب)</summary>${L.gone.map(x=>`<div class="lqi off"><span class="ph">✕</span><div class="inf"><b>${esc(x.name)}</b><span class="sub">${esc(x.attr)}</span></div></div>`).join("")}</details>`:""}</div>
+        <div class="bigp"><span class="lbl">🛍️ ${pcs} قطعة</span><span class="amt num">${iqd(pcs?e.total:0)}</span><span class="inc">شامل البضاعة والتوصيل · الشحن ينضاف لمن توصل طلبيتك للعراق</span></div>
+        ${calcErr?`<p class="err">${esc(calcErr)}</p>`:""}
+        <button class="btn" type="button" id="lqGo" ${pcs?"":"disabled"}>ثبّت السعر ←</button>
+        <button class="btn ghost" type="button" id="lqBack">سلة ثانية</button></div>`;
+      el.querySelectorAll(".qb").forEach(b=>b.onclick=()=>{const x=L.items[+b.dataset.i];x.qty=Math.max(0,Math.min(50,x.qty+ +b.dataset.d));calcErr="";render()});
+      $("lqGo").onclick=confirmPick;
+      $("lqBack").onclick=()=>{calcData={};calcStage="form";calcErr="";render()};
       return;
     }
     if(calcStage==="waiting"&&preq){
@@ -230,13 +278,13 @@ function render(){
             <span>${calcData.imgData?"انضافت صورة سلتك — اضغط حتى تغيّرها":"ارفع سكرين شوت للسلة وبيها المجموع"}</span></label>
           <input id="qImg" type="file" accept="image/*" hidden></details>
         ${calcErr?`<p class="err">${esc(calcErr)}</p>`:""}
-        <button class="btn" type="button" id="qGo">${calcData.imgData?"شوف السعر ←":"اطلب السعر ←"}</button>
+        <button class="btn" type="button" id="qGo">شوف السعر ←</button>
         <p class="sub" style="text-align:center">🔒 ما نحتاج حسابك ولا الباسورد — بس رابط السلة.</p></div>
       <div class="card"><h3>شلون أنسخ رابط سلتي؟</h3><ol class="howto"><li>افتح تطبيق شي ان وروح للسلة</li><li>اضغط زر المشاركة ↗ واختار نسخ الرابط</li><li>الصقه فوك واضغط «اطلب السعر»</li></ol></div></div>`;
     $("qPaste").onclick=async()=>{try{const t=await navigator.clipboard.readText(),u=t.match(LINK_RE);$("qLink").value=u?u[0]:t}catch{calcErr="المتصفح ما سمح. اضغط مطولاً بالخانة واختار لصق.";calcData.link=$("qLink").value;render()}};
     $("qImg").onchange=async()=>{const f=$("qImg").files[0];if(!f)return;calcData.link=$("qLink").value;try{calcData.imgData=await shrink(f);calcErr=""}catch{calcErr="ما كدرنا نفتح الصورة، جرّب صورة ثانية."}render()};
-    $("qLink").onchange=$("qLink").onpaste=()=>setTimeout(()=>{const u=$("qLink").value.match(LINK_RE);if(u)$("qLink").value=u[0]},0);
-    $("qGo").onclick=()=>calcData.imgData?runQuote():requestPrice();
+    $("qLink").onchange=$("qLink").onpaste=()=>setTimeout(()=>{const q=$("qLink");if(!q)return;const u=q.value.match(LINK_RE);if(u)q.value=u[0]},0);
+    $("qGo").onclick=()=>calcData.imgData?runQuote():instantQuote();
     return;
   }
   if(tab==="add"){
