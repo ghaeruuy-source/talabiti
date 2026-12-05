@@ -6,11 +6,7 @@
 <title>طلبيتي</title>
 <meta name="description" content="تسوّق من شي ان الإمارات، وإحنا نوصلها لباب بيتك بالعراق.">
 <meta name="theme-color" content="#C2185B">
-<link rel="manifest" href="manifest.json?v=2">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="طلبيتي">
+<link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap">
 <link rel="stylesheet" href="style.css?v=9">
@@ -60,25 +56,7 @@ if(m){
   let sale=num(qp.get("sale")),orig=num(qp.get("orig"));
   if(!orig)orig=sale; if(sale&&orig&&sale>orig)[sale,orig]=[orig,sale];
   draft={link:m[0],name:(qp.get("name")||"").replace(/\s*\|\s*SHEIN.*$/i,"").slice(0,120),img:/^https:\/\//.test(qp.get("img")||"")?qp.get("img"):"",orig,sale:sale===orig?"":sale,size:(qp.get("size")||"").slice(0,30)};
-  // سلة كاملة مشاركة من تطبيق شي ان: تروح مباشرة للتسعير السريع
-  if(!qp.get("sale")&&/cart|bag|سلة|السلة|سلتي/i.test(shared)){tab="calc";calcData={link:m[0]};draft={}}
-  else tab="add";
-  history.replaceState(null,"",location.pathname)}
-
-// تثبيت الموقع كتطبيق، حتى يطلع "طلبيتي" بقائمة المشاركة داخل شي ان
-let installEvt=null;
-const STANDALONE=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
-const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
-if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
-addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e;if(tab==="home")render()});
-addEventListener("appinstalled",()=>{installEvt=null;if(tab==="home")render()});
-function installCard(){
-  if(IN_APP||STANDALONE)return"";
-  if(installEvt)return`<div class="card" style="border:2px solid var(--accent);text-align:center"><h3>📲 ثبّت طلبيتي على موبايلك</h3>
-    <p class="sub">بعدها من تطبيق شي ان اضغط مشاركة ↗ واختار «طلبيتي»، وسلتك توصلنا مباشرة بدون نسخ ولصق.</p>
-    <button class="btn" type="button" id="hInstall">ثبّت التطبيق</button></div>`;
-  if(IS_IOS)return`<p class="sub" style="text-align:center">📲 ضيف طلبيتي لشاشتك: اضغط زر المشاركة ↗ بالمتصفح ← «إضافة إلى الشاشة الرئيسية».</p>`;
-  return`<p class="sub" style="text-align:center">📲 ضيف طلبيتي لشاشتك (من قائمة المتصفح ⋮ ← تثبيت التطبيق)، وبعدها تگدر تشارك سلتك من شي ان إلنا مباشرة.</p>`}
+  tab="add";history.replaceState(null,"",location.pathname)}
 
 function bestCoupon(sale){return coupons.filter(c=>sale>=+c.min_aed).sort((a,b)=>b.pct-a.pct)[0]||null}
 function saveCart(){store.set("cart",cart)}
@@ -180,10 +158,9 @@ function render(){
         <li>اكتب السعر والقياس، ضيفها للسلة، وكرر لكل قطعة</li>
         <li>أرسل سلتك، ويوصلك السعر النهائي بالدينار. ما تدفع شي قبل ما توافق</li></ol>`}</div>
       ${coupons.length?`<h3>عروض اليوم</h3>${coupons.map(c=>`<div class="coupon"><div><b>خصم ${+c.pct}%</b><p class="sub">${+c.min_aed?`على طلبك فوق ${aed(c.min_aed)}`:"على أي طلب"}</p></div><span class="pill new ltr">${esc(c.code)}</span></div>`).join("")}<p class="sub">ما تحتاج تكتب الكود، ينحسب وحده على طلبك.</p>`:""}
-      ${installCard()}
+      ${IN_APP?"":`<p class="sub" style="text-align:center">نصيحة: ضيف هالموقع لشاشة موبايلك (من قائمة المتصفح ← إضافة للشاشة الرئيسية) حتى ترجعله بسرعة.</p>`}
       ${settings.whatsapp?`<p class="sub" style="text-align:center">عندك سؤال؟ واتساب: <a class="ltr" href="https://wa.me/${esc(settings.whatsapp)}" target="_blank" rel="noopener">${esc(settings.whatsapp)}</a></p>`:""}`;
     $("goCart").onclick=()=>go("calc");
-    if($("hInstall"))$("hInstall").onclick=async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch{}installEvt=null;render()};
     $("goCalc").onclick=()=>{calcErr="";go("calc")};
     if($("hPaste"))$("hPaste").onclick=async()=>{try{const t=await navigator.clipboard.readText();$("hLink").value=t;$("hErr").textContent=""}catch{$("hErr").textContent="المتصفح ما سمح. اضغط مطولاً بالخانة واختار لصق."}};
     if($("hNext"))$("hNext").onclick=()=>{const lm=$("hLink").value.match(LINK_RE);if(!lm){$("hErr").textContent="هذا مو رابط من شي ان. انسخه من زر المشاركة بصفحة القطعة.";return}draft={link:lm[0],cart:/cart|bag|share|سلة|السلة/i.test($("hLink").value)};go("add")};
