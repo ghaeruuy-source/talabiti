@@ -248,10 +248,10 @@ body.lux{--gold:linear-gradient(135deg,#F3DFA8 0%,#D4AF6A 45%,#A8823E 100%)}
 </style>
 </head>
 <body class="lux">
-<script>try{if(localStorage.getItem("adm_theme")==="light")document.body.classList.remove("lux")}catch{}</script>
 <header class="bar adm"><div class="container page"><div class="brand"><i>ط</i><span><b>طلبيتي</b><small>لوحة الإدارة</small></span></div><button class="btn sm ghost" type="button" id="logout" hidden>خروج</button></div></header>
 <main class="container page" id="app"></main>
 <script>
+try{if(localStorage.getItem("adm_theme")==="light")document.body.classList.remove("lux")}catch{}
 // الأرقام العربية (٠١٢٣) تنكتب عادي بكل خانات الأرقام وتتحول لأرقام إنكليزية
 document.addEventListener("input",e=>{const t=e.target;if(!t||!t.hasAttribute||!t.hasAttribute("data-num"))return;
   const v=t.value.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٫,]/g,".").replace(/[^0-9.\-]/g,"");
