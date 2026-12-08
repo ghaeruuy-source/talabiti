@@ -193,3 +193,9 @@ grant select, insert, update, delete on public.expenses to authenticated;
 -- سجل القبض من الزبون (دفعات متعددة)
 alter table public.orders add column if not exists payments jsonb not null default '[]'::jsonb;
 alter table public.orders add column if not exists paid_iqd numeric not null default 0;
+alter table public.orders add column if not exists tracking_no text;
+create table if not exists public.shipments(id bigint generated always as identity primary key,name text not null,forwarder text,tracking_no text,status smallint not null default 0,sent_on date,eta date,weight_kg numeric,cost_iqd numeric,note text,created_at timestamptz not null default now());
+alter table public.shipments enable row level security;
+drop policy if exists shipments_admin on public.shipments;
+create policy shipments_admin on public.shipments for all using (public.is_admin()) with check (public.is_admin());
+alter table public.orders add column if not exists shipment_id bigint references public.shipments(id) on delete set null;

@@ -407,6 +407,7 @@ function render(){
       ${+o.paid_iqd>0?`<p class="sub">✓ دفعت لحد هسه: <b class="num">${iqd(o.paid_iqd)}</b></p>`:`<p class="sub">العربون: ${o.deposit_paid?"مدفوع ✓":`بانتظار الدفع (${iqd(o.deposit_iqd)})`}</p>`}
       ${o.stage<4?`<p class="sub">💵 المتبقي تدفعه نقداً من تستلم: <b class="num">${iqd(Math.max(0,o.total_iqd-(+o.paid_iqd>0?o.paid_iqd:(o.deposit_paid?o.deposit_iqd:0))))}</b>${+o.ship_iqd>0?` <span>(ويّا الشحن ${iqd(o.ship_iqd)})</span>`:" + الشحن لمن يوصل العراق"}</p>`:`<p class="sub">✓ تسلّمت طلبك. شكراً لثقتك!</p>`}
       ${o.eta&&o.stage<4?`<p class="sub">📦 يوصلك تقريباً: <b>${new Date(o.eta+"T12:00").toLocaleDateString("ar-IQ",{weekday:"long",day:"numeric",month:"long"})}</b></p>`:""}
+      ${o.tracking_no&&o.stage<4?`<a class="btn ghost" href="https://t.17track.net/ar#nums=${encodeURIComponent(o.tracking_no)}" target="_blank" rel="noopener">📍 تتبّع شحنتك</a><p class="sub" style="text-align:center">رقم التتبع: <bdi class="ltr">${esc(o.tracking_no)}</bdi></p>`:""}
       <ul class="track">${STAGES.map((s,i)=>`<li class="${i<=o.stage&&(o.stage>0||o.deposit_paid||+o.paid_iqd>0)?"done":""}">${s}</li>`).join("")}</ul></div>`;
   }).join(""):`<p class="empty">${codes.length?"دا نحمّل طلباتك…":"ماكو طلبات بعد."}</p>`}
   ${codes.length?`<button class="btn ghost" type="button" id="refresh">حدّث</button>`:""}`;
