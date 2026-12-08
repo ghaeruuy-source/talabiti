@@ -152,7 +152,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .steps button{font-size:.75rem;padding:9px 4px}
 /* ===== ثيم فخم: أسود وذهبي ===== */
 body.lux{--bg:#0E0D12;--card:#17151D;--ink:#F4EEE3;--mute:#9C94A6;--line:#2A2632;--accent:#D4AF6A;--accent-fg:#16130C;--soft:#2A2418;--ok:#5FBF93;--warn:#E0A84E;--deal:#E5654F;color-scheme:dark;
-  background:radial-gradient(1200px 500px at 85% -10%,rgba(212,175,106,.10),transparent 60%),var(--bg) fixed}
+  background:radial-gradient(1200px 500px at 85% -10%,rgba(212,175,106,.10),transparent 60%) no-repeat fixed,var(--bg);min-height:100vh}
+html:has(body.lux){background:#0E0D12}
+#logout[hidden]{display:none!important}
+#app>.card:only-child{grid-column:1/-1;width:100%;max-width:420px}
 body.lux{--gold:linear-gradient(135deg,#F3DFA8 0%,#D4AF6A 45%,#A8823E 100%)}
 .lux header.bar.adm{background:rgba(14,13,18,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(212,175,106,.18)}
 .lux .brand i{background:var(--gold);color:#16130C;box-shadow:0 4px 18px rgba(212,175,106,.25)}
