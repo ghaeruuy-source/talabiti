@@ -6,7 +6,7 @@
 <title>لوحة طلبيتي</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=12">
 <style>
 body{font-size:16px}
 .page{max-width:920px}
@@ -68,10 +68,93 @@ body{font-size:16px}
 .addpay{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
 .addpay[open]{display:grid;gap:10px}
 .addpay summary{font:600 .95rem var(--display);color:var(--accent);cursor:pointer;padding:4px 0}
+/* ===== واجهة اللوحة الجديدة ===== */
+body{background:var(--bg)}
+#app{display:grid;gap:14px;padding-top:14px;padding-bottom:110px}
+header.bar.adm{background:var(--card);color:var(--ink);border-bottom:1px solid var(--line);box-shadow:0 1px 0 rgba(0,0,0,.02)}
+header.bar.adm .container{padding-block:10px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand i{font-style:normal;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(150deg,var(--accent),#7B1FA2);color:#fff;font:800 1.15rem var(--display)}
+.brand span{display:grid;line-height:1.2}
+.brand b{font:800 1.05rem var(--display)}
+.brand small{font-size:.75rem;color:var(--mute)}
+header.bar.adm #logout{background:var(--bg);color:var(--mute);border:1px solid var(--line);width:auto;padding:6px 14px;font-size:.85rem}
+/* الأقسام: شريط سفلي بالموبايل، وفوق بالشاشات الكبيرة */
+.top{position:fixed;inset:auto 0 0 0;z-index:6;display:flex;gap:0;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:0;border-top:1px solid var(--line);border-radius:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px))}
+.top button{display:grid;justify-items:center;gap:2px;padding:6px 4px;border-radius:12px;font:600 .74rem var(--body);color:var(--mute);background:none}
+.top button svg{transition:transform .15s}
+.top button[aria-current="true"]{background:none;color:var(--accent)}
+.top button[aria-current="true"] svg{transform:translateY(-1px)}
+.top button[aria-current="true"]::before{content:"";position:absolute;top:-6px;width:28px;height:3px;border-radius:0 0 3px 3px;background:var(--accent)}
+.top .dot{position:absolute;top:2px;inset-inline-start:calc(50% + 4px);margin:0;min-width:18px;height:18px;display:grid;place-items:center;font-size:.68rem;font-weight:700;border:2px solid var(--card);box-sizing:content-box}
+@media (min-width:760px){
+  #app{padding-bottom:40px}
+  .top{position:sticky;top:64px;inset:auto;border:1px solid var(--line);border-radius:16px;padding:5px;background:var(--card)}
+  .top button{display:flex;align-items:center;justify-content:center;gap:8px;font-size:.92rem;padding:10px}
+  .top button svg{width:19px;height:19px}
+  .top button[aria-current="true"]{background:var(--soft)}
+  .top button[aria-current="true"]::before{display:none}
+  .top .dot{position:static;border:0}
+}
+/* الأرقام */
+.kpis{gap:10px}
+.kpi{border-radius:16px;padding:14px;display:grid;gap:4px;box-shadow:0 1px 2px rgba(29,22,34,.04)}
+.kpi span{font-size:.78rem}
+.kpi b{font:800 1.3rem var(--display);letter-spacing:-.01em}
+.kpi.hi{background:linear-gradient(150deg,var(--accent),#7B1FA2);border:0;color:#fff}
+.kpi.hi b{font-size:1.6rem}
+/* البحث والفلاتر */
+#q{border-radius:14px;padding:12px 14px;background:var(--card)}
+.filters{gap:6px;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);font-weight:600;font-size:.84rem;padding:7px 14px;color:var(--mute)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+/* البطاقات */
+.card{border-radius:18px;padding:16px;gap:10px;box-shadow:0 1px 2px rgba(29,22,34,.04)}
+.card h3{font-size:1.02rem}
+.ao{border-radius:18px;box-shadow:0 1px 3px rgba(29,22,34,.05);position:relative}
+.ao::before{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:4px;background:var(--line)}
+.ao.st-pending::before{background:var(--warn)}.ao.st-quoted::before{background:var(--accent)}.ao.st-accepted::before{background:var(--ok)}.ao.st-done::before{background:var(--ok);opacity:.4}
+.ao.pending{border-color:var(--line);box-shadow:0 1px 3px rgba(29,22,34,.05)}
+.ao-h{padding:14px 16px;border-bottom:0}
+.who{display:flex;align-items:center;gap:10px;min-width:0}
+.who i{font-style:normal;flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--accent);font:800 1.05rem var(--display)}
+.who span{display:grid;line-height:1.25;min-width:0}
+.who b{font:700 1rem var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who small{font-size:.75rem;color:var(--mute)}
+.ao-c{padding:0 16px 12px;border-bottom:1px solid var(--line);font-size:.82rem;gap:6px}
+.ao-c>span{background:var(--bg);border-radius:999px;padding:2px 10px}
+.wa{padding:2px 10px}
+.ao-i{padding:14px 16px}
+.basket{background:var(--bg);border-radius:14px}
+.ao-a{background:var(--card);border-top:0;padding:4px 16px 16px}
+.ao-a h4{font-size:.82rem;letter-spacing:.01em;margin-top:6px}
+.pv{border-style:solid;background:var(--bg);border-color:transparent;border-radius:14px}
+.sum div{border-radius:12px;background:var(--bg);border:0}
+.owe{border-radius:16px;background:linear-gradient(150deg,var(--accent),#7B1FA2);color:#fff}
+.owe.ok{background:var(--ok)}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;counter-reset:s}
+.steps button{min-width:0;font-size:.72rem;padding:8px 2px;line-height:1.3;border:1px solid var(--line)}
+.steps button.done{background:var(--ok);border-color:var(--ok);color:#fff}
+.addpay{border-radius:14px;background:var(--bg);border:0}
+.pay{border-radius:12px;background:var(--bg);border:0}
+.citem{border-radius:14px;background:var(--bg);border:0}
+.btn{border-radius:14px;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+input,select,textarea{border-radius:12px;border-width:1px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.pill{font-size:.72rem;padding:3px 10px}
+/* طلبات التسعير */
+.card.preq{border:0;background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 10%,var(--card)),var(--card) 60%);box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 45%,transparent)}
+.card.preq .basket{background:var(--card);border:1px solid var(--line)}
+.row .field{min-width:100px}
+.steps{grid-template-columns:repeat(auto-fit,minmax(64px,1fr))}
+.steps button{font-size:.75rem;padding:9px 4px}
+@media print{.top,header.bar{display:none}}
 </style>
 </head>
 <body>
-<header class="bar"><div class="container page"><b>لوحة طلبيتي</b><button class="btn sm ghost" type="button" id="logout" hidden>خروج</button></div></header>
+<header class="bar adm"><div class="container page"><div class="brand"><i>ط</i><span><b>طلبيتي</b><small>لوحة الإدارة</small></span></div><button class="btn sm ghost" type="button" id="logout" hidden>خروج</button></div></header>
 <main class="container page" id="app"></main>
 <script>
 // الأرقام العربية (٠١٢٣) تنكتب عادي بكل خانات الأرقام وتتحول لأرقام إنكليزية
@@ -116,7 +199,7 @@ async function load(){
 }
 // طلبات التسعير السريع: الزبون لصق رابط سلته وينتظر السعر
 function preqHTML(){if(!preqs.length)return"";
-  return`<div class="card" style="border:2px solid var(--accent)"><h3>⚡ طلبات تسعير (${preqs.length})</h3><p class="hint">الزبون ينتظر بالصفحة. افتح السلة، اكتب المجموع وعدد القطع، والسعر يطلعله فوراً.</p>
+  return`<div class="card preq"><h3>⚡ طلبات تسعير (${preqs.length})</h3><p class="hint">الزبون ينتظر بالصفحة. افتح السلة، اكتب المجموع وعدد القطع، والسعر يطلعله فوراً.</p>
   ${preqs.map(r=>`<div class="basket" style="display:grid;gap:8px"><span><b>#${r.id}</b> <span class="hint">${new Date(r.created_at).toLocaleTimeString("ar-IQ",{hour:"numeric",minute:"2-digit"})}${r.phone?` · <bdi class="ltr">${esc(r.phone)}</bdi>`:""}</span></span>
     <a class="btn sm" href="${esc(r.link)}" target="_blank" rel="noopener">🛍️ افتح السلة بشي ان</a>
     <div class="row"><div class="field"><label for="pa${r.id}">مجموع السلة</label><input id="pa${r.id}" type="text" inputmode="decimal" data-num step="any" inputmode="decimal"></div>
@@ -130,7 +213,8 @@ function view(){
   orders.forEach(o=>{if(o.status==="pending")pend++;if(o.status==="accepted"){sales+=+o.total_iqd;profit+=+o.comm_iqd}});
   const qq=q.trim().toLowerCase();
   const list=orders.filter(o=>!qq||(o.customer_name+" "+o.phone+" #"+o.id).toLowerCase().includes(qq)).filter(o=>filter==="all"||(filter==="open"?["pending","quoted"].includes(o.status)||(o.status==="accepted"&&o.stage<4):filter==="done"?o.status==="accepted"&&o.stage>=4:o.status===filter));
-  const T=[["orders","الطلبات",pend+preqs.length],["expenses","المصاريف",0],["reports","التقارير",0],["settings","الإعدادات",0]];
+  const I=d=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const T=[["orders","الطلبات",pend+preqs.length,I('<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>')],["expenses","المصاريف",0,I('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/>')],["reports","التقارير",0,I('<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>')],["settings","الإعدادات",0,I('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>')]];
   let body="";
   if(tab==="orders")body=`${preqHTML()}
     <div class="kpis">
@@ -200,7 +284,7 @@ function view(){
       <button class="btn ghost" type="button" id="bk">⬇️ نزّل نسخة احتياطية (إكسل)</button>
       <p class="hint" style="margin-top:8px">النسخة الكاملة: ملف واحد بكل بيانات النظام (الطلبات، القبض، المصاريف، الكوبونات، الإعدادات) تحتفظ بيه إذا صار شي.</p>
       <p class="sub" id="bkMsg"></p><button class="btn" type="button" id="bkFull">💾 نسخة كاملة للنظام</button></div>`;
-  $("app").innerHTML=`<div class="top">${T.map(([k,l,n])=>`<button type="button" data-tab="${k}" aria-current="${tab===k}">${l}${n?`<span class="dot">${n}</span>`:""}</button>`).join("")}</div>${body}`;
+  $("app").innerHTML=`<nav class="top" aria-label="الأقسام">${T.map(([k,l,n,ic])=>`<button type="button" data-tab="${k}" aria-current="${tab===k}">${ic}<span>${l}</span>${n?`<span class="dot">${n}</span>`:""}</button>`).join("")}</nav>${body}`;
   bind();
 }
 
@@ -293,8 +377,8 @@ function card(o){
   }
   const tel=o.phone.replace(/^0/,"964");
   const pill=o.status==="accepted"&&o.stage>=4?["ok","تسلّم ✓"]:[o.status==="pending"?"wait":o.status==="accepted"?"ok":o.status==="quoted"?"new":"off",ST[o.status]];
-  return`<div class="ao${o.status==="pending"?" pending":""}">
-    <div class="ao-h"><b>#${o.id} · ${esc(o.customer_name)}</b><span class="pill ${pill[0]}">${pill[1]}</span></div>
+  return`<div class="ao st-${o.status==="accepted"&&o.stage>=4?"done":o.status}${o.status==="pending"?" pending":""}">
+    <div class="ao-h"><span class="who"><i>${esc((o.customer_name||"؟").trim().charAt(0))}</i><span><b>${esc(o.customer_name)}</b><small class="num">#${o.id}</small></span></span><span class="pill ${pill[0]}">${pill[1]}</span></div>
     <div class="ao-c"><span>${o.ship_mode==="sea"?"🚢 بحري":"✈️ جوي"}</span><span>📍 ${esc(o.city)}${o.address?` · ${esc(o.address)}`:""}</span><a class="wa ltr" href="https://wa.me/${esc(tel)}" target="_blank" rel="noopener">واتساب ${esc(o.phone)}</a><span>${new Date(o.created_at).toLocaleString("ar-IQ",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</span>${o.note?`<span>📝 ${esc(o.note)}</span>`:""}</div>
     <div class="ao-i">${items}</div>${o.status==="accepted"?`<div class="ao-a" style="padding-block:6px"><button class="btn sm ghost" type="button" data-stmt="${esc(o.phone)}">📄 كشف حساب ${esc(o.customer_name)}</button></div>`:""}${act?`<div class="ao-a">${act}</div>`:""}</div>`;
 }
