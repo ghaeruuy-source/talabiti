@@ -202,6 +202,15 @@ body.lux{--gold:linear-gradient(135deg,#F3DFA8 0%,#D4AF6A 45%,#A8823E 100%)}
 .th b{font:700 .9rem var(--display)}
 .th[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
 .olist{display:grid;gap:8px}
+.cartb{display:flex;gap:6px;flex-wrap:wrap}.cartb .btn{width:auto;flex:1}
+.cartv:empty{display:none}.cartv{display:grid;gap:8px;width:100%}
+.cl{display:grid;gap:6px;max-height:420px;overflow:auto}
+.ci{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;text-decoration:none;color:var(--ink)}
+.ci img{width:52px;height:66px;object-fit:cover;border-radius:8px;flex:none}
+.ci span{display:grid;flex:1;min-width:0;line-height:1.35}
+.ci b{color:var(--ink);font-size:.8rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ci small{font-size:.74rem;color:var(--mute)}.ci em{font-style:normal;font-weight:700;font-size:.85rem;color:var(--accent)}
+.ci i{font-style:normal;color:var(--mute)}
 .amt{display:grid;justify-items:end;gap:3px;text-align:end}
 .amt b{font:700 .9rem var(--display)}
 .amt small{font-size:.72rem;font-weight:700}
@@ -344,7 +353,7 @@ async function load(){
 function preqHTML(){if(!preqs.length)return"";
   return`<div class="card preq"><h3>⚡ طلبات تسعير (${preqs.length})</h3><p class="hint">الزبون ينتظر بالصفحة. دوس على الطلب، افتح السلة واكتب المجموع وعدد القطع.</p>
   ${preqs.map(r=>`<details class="pq"><summary><b>⚡ طلب تسعير #${r.id}</b><span class="hint">${new Date(r.created_at).toLocaleTimeString("ar-IQ",{hour:"numeric",minute:"2-digit"})}${r.phone?` · <bdi class="ltr">${esc(r.phone)}</bdi>`:""}</span></summary><div class="basket" style="display:grid;gap:8px">
-    <a class="btn sm" href="${esc(r.link)}" target="_blank" rel="noopener">🛍️ افتح السلة بشي ان</a>
+    ${cartBtns(r.link)}
     <div class="row"><div class="field"><label for="pa${r.id}">مجموع السلة</label><input id="pa${r.id}" type="text" inputmode="decimal" data-num step="any" inputmode="decimal"></div>
       <div class="field" style="min-width:90px;max-width:120px"><label for="pcu${r.id}">العملة</label><select id="pcu${r.id}"><option value="USD"${qCur()==="USD"?" selected":""}>دولار</option><option value="IQD"${qCur()==="IQD"?" selected":""}>دينار</option></select></div>
       
@@ -570,11 +579,13 @@ function profitChart(){const ms=[];const d=new Date();for(let i=5;i>=0;i--){cons
   const mx=Math.max(1,...v.map(Math.abs)),cur=v[5],prev=v[4],ch=prev>0&&cur>=0?Math.round((cur-prev)/Math.abs(prev)*100):null;
   return`<div class="card"><div class="ch"><h3>📈 الربح الصافي آخر ٦ أشهر</h3>${ch!==null?`<span class="pill ${ch>=0?"ok":"off"}">${ch>=0?"▲":"▼"} ${Math.abs(ch)}% عن الشهر الفات</span>`:""}</div>
     <div class="chart">${v.map((x,i)=>`<div class="cbar${i===5?" cur":""}${x<0?" neg":""}"><small class="num">${x?Math.round(x/1000)+"k":"0"}</small><i style="height:${Math.max(4,Math.abs(x)/mx*100)}%"></i><span>${new Date(ms[i]+"-15").toLocaleDateString("ar-IQ",{month:"short"})}</span></div>`).join("")}</div></div>`}
+let cartN=0;
+function cartBtns(link){const k="cv"+(++cartN);return`<div class="cartb"><button class="btn sm" type="button" data-cart="${esc(link)}" data-cbox="${k}">🛍️ شوف قطع السلة</button><button class="btn sm ghost" type="button" data-cpl="${esc(link)}">📋 انسخ الرابط</button></div><div id="${k}" class="cartv"></div>`}
 function pillOf(o){return o.status==="accepted"&&o.stage>=4?["ok","تسلّم ✓"]:o.status==="accepted"?["ok",STAGES[o.stage]||ST.accepted]:[o.status==="pending"?"wait":o.status==="quoted"?"new":"off",ST[o.status]]}
 function orow(o){const p=pillOf(o);return`<button type="button" class="orow st-${o.status==="accepted"&&o.stage>=4?"done":o.status}" data-open="${o.id}"><span class="who"><i>${esc((o.customer_name||"؟").trim().charAt(0))}</i><span><b>${esc(o.customer_name)}</b><small class="num">طلب #${o.id}</small></span></span><span class="amt">${+o.total_iqd>0?`<b class="num">${iqd(o.total_iqd)}</b>${o.status==="accepted"?(left(o)>0?`<small class="due">باقي ${iqd(left(o))}</small>`:`<small class="paid">مسدّد ✓</small>`):""}`:""}<span class="pill ${p[0]}">${esc(p[1])}</span></span><em>‹</em></button>`}
 function card(o){
   const items=o.items.map(i=>i.basket
-    ?`<div class="basket"><span><b>🛍️ ${esc(i.name)}</b><br><span class="hint">${i.read_total?`📷 قرينا من صورة الزبون: ${i.count} قطعة، المجموع ${i.read_total} ${i.read_currency==="USD"?"$":i.read_currency==="AED"?"درهم":esc(i.read_currency)}. انحسب السعر تلقائياً، افتح السلة وتأكد إنه مطابق قبل لا تشتري.`:"افتح السلة، شوف المجموع بعد الخصم واكتبه تحت."}</span></span><a class="btn sm" href="${esc(i.link)}" target="_blank" rel="noopener">افتح السلة</a></div>`
+    ?`<div class="basket"><span><b>🛍️ ${esc(i.name)}</b><br><span class="hint">${i.read_total?`📷 قرينا من صورة الزبون: ${i.count} قطعة، المجموع ${i.read_total} ${i.read_currency==="USD"?"$":i.read_currency==="AED"?"درهم":esc(i.read_currency)}. انحسب السعر تلقائياً، افتح السلة وتأكد إنه مطابق قبل لا تشتري.`:"افتح السلة، شوف المجموع بعد الخصم واكتبه تحت."}</span></span>${cartBtns(i.link)}</div>`
     :`<div class="it">${i.img?`<img src="${esc(i.img)}" alt="">`:""}<div class="t"><b>${esc(i.name)}</b><br><span class="hint">القياس: ${esc(i.size)} · العدد: ${i.qty}${+i.orig>0?` · السعر: <bdi>${(+i.sale).toFixed(2)}</bdi> درهم${i.sale<i.orig?` (كان <s><bdi>${(+i.orig).toFixed(2)}</bdi></s>)`:""}`:""}</span><br><a href="${esc(i.link)}" target="_blank" rel="noopener">افتح القطعة بشي ان ↗</a></div></div>`).join("");
   let act="";
   if(o.status==="pending"){
@@ -636,6 +647,15 @@ function bind(){
     const x={...shipments.find(s=>s.id===id),status:st};await syncShip(x,orders.filter(o=>o.shipment_id===id).map(o=>o.id));await load();view()});
   A.querySelectorAll("[data-shsave]").forEach(b=>b.onclick=async()=>{const id=+b.dataset.shsave,t=$("stn"+id).value.trim().replace(/\s+/g,"")||null,eta=$("seta"+id).value||null;b.disabled=true;
     await db.from("shipments").update({tracking_no:t,eta}).eq("id",id);const ids=orders.filter(o=>o.shipment_id===id).map(o=>o.id);if(ids.length)await db.from("orders").update({tracking_no:t,eta}).in("id",ids);await load();view()});
+  A.querySelectorAll("[data-cpl]").forEach(b=>b.onclick=()=>cp(b.dataset.cpl,b));
+  A.querySelectorAll("[data-cart]").forEach(b=>b.onclick=async()=>{const box=$(b.dataset.cbox);if(box.dataset.on){box.innerHTML="";delete box.dataset.on;return}
+    box.dataset.on=1;box.innerHTML=`<p class="hint">⏳ دا نقرا السلة…</p>`;
+    const {data,error}=await db.functions.invoke("link-quote",{body:{action:"read",text:b.dataset.cart}});
+    if(error||!data||!data.ok){box.innerHTML=`<p class="err">${esc((data&&data.reason)||"ما گدرنا نقرا السلة.")}</p><p class="hint">رابط السلة ينفتح بتطبيق شي ان بالموبايل. انسخه ودزه لنفسك.</p>`;return}
+    const tot=data.items.reduce((x,i)=>x+i.usd,0);
+    box.innerHTML=`<div class="cl">${data.items.map(i=>`<a class="ci" ${i.gid?`href="https://ar.shein.com/x-p-${esc(i.gid)}.html" target="_blank" rel="noopener"`:""}>${i.img?`<img src="${esc(i.img)}" alt="" loading="lazy">`:""}<span><b>${esc(i.name)}</b><small>${esc(i.attr)}</small><em class="num">$${i.usd.toFixed(2)}${i.usd_before>i.usd?` <s>$${i.usd_before.toFixed(2)}</s>`:""}</em></span>${i.gid?"<i>↗</i>":""}</a>`).join("")}</div>
+      ${data.unavailable&&data.unavailable.length?`<p class="hint">✕ ${data.unavailable.length} قطعة نافدة بالسلة.</p>`:""}
+      <p class="q"><span>${data.items.length} قطعة</span><b class="num">$${tot.toFixed(2)}</b></p><p class="hint">دوس على أي قطعة تنفتح صفحتها بشي ان.</p>`});
   A.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{openId=+b.dataset.open;view();window.scrollTo(0,0)});
   A.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>{openId=null;view();window.scrollTo(0,0)});
   A.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{tab=b.dataset.go;openId=+b.dataset.oid||null;if(b.dataset.gf)filter=b.dataset.gf;view();window.scrollTo(0,0)});

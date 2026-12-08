@@ -28,6 +28,7 @@ Deno.serve(async(req)=>{
     }catch(e){console.error("quote",String(e));return J({ok:false,reason:"ما گدرنا نقرا السلة هسه."})}
     const items=(Array.isArray(j.items)?j.items:[]).slice(0,200).map((x:any)=>({
       name:String(x.name||"").slice(0,200),attr:String(x.attr||"").slice(0,120),
+      gid:/^\d{1,15}$/.test(String(x.goods_id||""))?String(x.goods_id):"",
       img:/^https:\/\//.test(String(x.img||""))?String(x.img):"",
       usd:Math.round((+x.usd||0)*100)/100,usd_before:Math.round((+x.usd_before||0)*100)/100,
     })).filter((x:any)=>x.usd>0&&x.usd<5000);
