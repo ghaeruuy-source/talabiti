@@ -11,7 +11,7 @@
   const same = SHOP ? { customer_name: "زينب حسين", phone: "07703333333", city: "بابل" } : {};
   const data = {
     seq: 1006,
-    settings: [{ id: 1, shop_name: "طلبيتي", whatsapp: "", shein_url: "https://ar.shein.com/", rate_aed: 413.887, ship_per_kg: 15000, ship_sea_per_cbm: 350000, commission_pct: 5, delivery: 5000, deposit_pct: 0, updated_at: at(1) }],
+    settings: [{ id: 1, shop_name: "طلبيتي", whatsapp: "", shein_url: "https://ar.shein.com/", rate_aed: 400, ship_per_kg: 15000, ship_sea_per_cbm: 350000, commission_pct: 12, delivery: 5000, deposit_pct: 0, updated_at: at(1) }],
     coupons: [
       { id: 1, code: "SHEIN20", pct: 20, min_aed: 146.9, active: true, created_at: at(50) },
       { id: 2, code: "NEW10", pct: 10, min_aed: 0, active: true, created_at: at(40) }
@@ -23,9 +23,9 @@
     ],
     orders: [
       { ...base, id: 1001, code: "DEMO01", customer_name: "سارة أحمد", phone: "07701111111", city: "بغداد", address: "المنصور", items: basket(5, 1), orig_aed: 0, sale_aed: 0, status: "pending", created_at: at(2) },
-      { ...base, id: 1002, code: "DEMO02", customer_name: "مريم علي", phone: "07702222222", city: "البصرة", address: "العشار", items: [{ link: "https://ar.shein.com/demo-p-2.html", name: "فستان أسود", size: "M", qty: 1, orig: 120, sale: 89, img: "" }], orig_aed: 120, sale_aed: 89, status: "quoted", kg: 0.5, goods_iqd: 36836, ship_iqd: 7500, comm_iqd: 1842, delivery_iqd: 5000, total_iqd: 51178, saved_iqd: 12830, deposit_iqd: 15000, created_at: at(20), quoted_at: at(18), ...same },
-      { ...base, id: 1003, code: "DEMO03", customer_name: "زينب حسين", phone: "07703333333", city: "بابل", address: "الحلة", items: basket(8, 3), orig_aed: 300, sale_aed: 300, status: "accepted", stage: 1, kg: 2.8, coupon_code: "SHEIN20", coupon_pct: 20, goods_iqd: 99333, ship_iqd: 42000, comm_iqd: 4967, delivery_iqd: 5000, total_iqd: 151300, saved_iqd: 24833, deposit_iqd: 45000, created_at: at(72), quoted_at: at(70), accepted_at: at(69), eta: day(-144), payments: [{ amount: 45000, note: "عربون", date: day(48) }], paid_iqd: 45000, deposit_paid: true, ...same },
-      { ...base, id: 1004, code: "DEMO04", customer_name: "نور كريم", phone: "07704444444", city: "النجف", items: basket(3, 4), orig_aed: 150, sale_aed: 150, status: "accepted", stage: 4, ship_mode: "sea", cbm: 0.05, goods_iqd: 62083, ship_iqd: 17500, comm_iqd: 3104, delivery_iqd: 5000, total_iqd: 87687, saved_iqd: 0, deposit_iqd: 26000, created_at: at(240), quoted_at: at(238), accepted_at: at(237), payments: [{ amount: 26000, note: "عربون", date: day(216) }, { amount: 61687, note: "عند الاستلام", date: day(24) }], paid_iqd: 87687, deposit_paid: true, ...same }
+      { ...base, id: 1002, code: "DEMO02", customer_name: "مريم علي", phone: "07702222222", city: "البصرة", address: "العشار", items: [{ link: "https://ar.shein.com/demo-p-2.html", name: "فستان أسود", size: "M", qty: 1, orig: 120, sale: 89, img: "" }], orig_aed: 120, sale_aed: 89, status: "quoted", kg: 0.5, goods_iqd: 35600, ship_iqd: 7500, comm_iqd: 4272, delivery_iqd: 5000, total_iqd: 52372, saved_iqd: 12400, deposit_iqd: 16000, created_at: at(20), quoted_at: at(18), ...same },
+      { ...base, id: 1003, code: "DEMO03", customer_name: "زينب حسين", phone: "07703333333", city: "بابل", address: "الحلة", items: basket(8, 3), orig_aed: 300, sale_aed: 300, status: "accepted", stage: 1, kg: 2.8, coupon_code: "SHEIN20", coupon_pct: 20, goods_iqd: 96000, ship_iqd: 42000, comm_iqd: 11520, delivery_iqd: 5000, total_iqd: 154520, saved_iqd: 24000, deposit_iqd: 46000, created_at: at(72), quoted_at: at(70), accepted_at: at(69), eta: day(-144), payments: [{ amount: 46000, note: "عربون", date: day(48) }], paid_iqd: 46000, deposit_paid: true, ...same },
+      { ...base, id: 1004, code: "DEMO04", customer_name: "نور كريم", phone: "07704444444", city: "النجف", items: basket(3, 4), orig_aed: 150, sale_aed: 150, status: "accepted", stage: 4, ship_mode: "sea", cbm: 0.05, goods_iqd: 60000, ship_iqd: 17500, comm_iqd: 7200, delivery_iqd: 5000, total_iqd: 89700, saved_iqd: 0, deposit_iqd: 27000, created_at: at(240), quoted_at: at(238), accepted_at: at(237), payments: [{ amount: 27000, note: "عربون", date: day(216) }, { amount: 62700, note: "عند الاستلام", date: day(24) }], paid_iqd: 89700, deposit_paid: true, ...same }
     ]
   };
   const makeStore = seed => {

@@ -43,10 +43,14 @@ const db=(cfg.SUPABASE_URL&&window.supabase)?supabase.createClient(cfg.SUPABASE_
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const iqd=n=>Math.round(+n||0).toLocaleString("en-US")+" د.ع";
-const aed=n=>iqd(Math.round((+n||0)*(+settings.rate_aed||0)/250)*250);
+// price_aed سعر واحد شامل يجي من السيرفر (shop_info). إذا ما وصل ما نعرض أي رقم
+let loaded=false;
+const price=()=>+settings.price_aed||0;
+const noPrice=()=>loaded?"السعر ما تحمّل، حدّث الصفحة":"دا نحمّل السعر…";
+const aed=n=>price()?iqd(Math.round((+n||0)*price()/250)*250):noPrice();
 const STAGES=["انطلب من شي ان","بالطريق للعراق","وصل المخزن","بالتوصيل","تسلّم"];
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-let settings={rate_aed:410,shop_name:"طلبيتي",shein_url:"https://ar.shein.com/",whatsapp:""},coupons=[],orders=[];
+let settings={shop_name:"طلبيتي",shein_url:"https://ar.shein.com/",whatsapp:""},coupons=[],orders=[];
 let cart=store.get("cart",[]),me=store.get("me",{name:"",phone:"",city:"",address:""}),codes=store.get("codes",[]);
 let tab="home",flash="",draft={},shipMode=store.get("ship","air");
 let calcStage="form",calcData={},calcErr="";
@@ -71,14 +75,13 @@ function bestCoupon(sale){return coupons.filter(c=>sale>=+c.min_aed).sort((a,b)=
 function saveCart(){store.set("cart",cart)}
 const KG_PC=0.35;
 const waNum=v=>{let d=String(v||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);if(d.startsWith("0"))d="964"+d.slice(1);return d.length>=10?d:""};
-// نفس حساب السيرفر: كوبون + شحن جوي بوزن تقريبي للقطع + خدمة + توصيل
-function estimate(sale,pcs,mode){const S=settings,c=bestCoupon(sale),net=sale-(c?sale*c.pct/100:0),R=+S.rate_aed||0;
-  const goods=Math.round(net*R),ship=null,comm=Math.round(net*R*(+S.commission_pct||0)/100),del=+S.delivery||0;
-  return{c,goods,ship,comm,del,total:goods+(ship||0)+comm+del,saved:Math.round((sale-net)*R)}}
-function estBox(e){return`<div class="quote">
+// نفس مجموع السيرفر: البضاعة بعد الكوبون بالسعر الشامل + التوصيل. الشحن ينحسب لمن يوصل العراق
+function estimate(sale,pcs,mode){const S=settings,c=bestCoupon(sale),net=sale-(c?sale*c.pct/100:0),R=price();
+  const goods=Math.round(net*R),ship=null,del=+S.delivery||0;
+  return{c,goods,ship,del,total:goods+(ship||0)+del,saved:Math.round((sale-net)*R)}}
+function estBox(e){if(!price())return`<p class="err">${noPrice()}</p>`;return`<div class="quote">
   <div class="q"><span>البضاعة${e.c?` (بعد كوبون ${esc(e.c.code)} ${+e.c.pct}%)`:""}</span><span class="num">${iqd(e.goods)}</span></div>
   <div class="q"><span>الشحن للعراق</span><span class="num">${e.ship==null?"ينحسب لمن يوصل العراق":iqd(e.ship)}</span></div>
-  <div class="q"><span>خدمة الطلب</span><span class="num">${iqd(e.comm)}</span></div>
   <div class="q"><span>التوصيل</span><span class="num">${iqd(e.del)}</span></div>
   <div class="q t"><span>${e.ship==null?"المجموع بدون الشحن":"السعر النهائي"}</span><span class="num">${iqd(e.total)}</span></div></div>
   ${e.saved>0?`<div class="saved">وفّرت ${iqd(e.saved)} بالكوبون</div>`:""}`}
@@ -210,6 +213,11 @@ function render(){
         <div class="steps"><div class="s on" id="qs0"><span class="n">1</span>دنقرأ سلتك…</div><div class="s" id="qs1"><span class="n">2</span>دنحسب الشحن للعراق…</div><div class="s" id="qs2"><span class="n">3</span>دنحوّل الأسعار للدينار…</div></div></div>`;
       return;
     }
+    if(!price()&&(calcStage==="pick"&&calcData.lq||calcStage==="priced"&&preq&&preq.priced||calcStage==="result"&&calcData.read)){
+      el.innerHTML=`<div class="card"><p class="${loaded?"err":"sub"}">${noPrice()}</p>${loaded?`<button class="btn" type="button" id="reload">حدّث الصفحة</button>`:""}</div>`;
+      if($("reload"))$("reload").onclick=()=>location.reload();
+      return;
+    }
     if(calcStage==="pick"&&calcData.lq){
       const L=calcData.lq,USD=3.6725;
       const sumUsd=L.items.reduce((a,x)=>a+x.usd*x.qty,0),pcs=L.items.reduce((a,x)=>a+x.qty,0);
@@ -246,7 +254,6 @@ function render(){
         <div class="rowbox">
           <div class="q"><span>البضاعة${e.c?` <small class="sub">(بعد كوبون ${esc(e.c.code)} ${+e.c.pct}%)</small>`:""}</span><span class="num">${iqd(e.goods)}</span></div>
           <div class="q"><span>الشحن للعراق ✈️</span><span class="sub">ينحسب لمن يوصل العراق</span></div>
-          <div class="q"><span>خدمة الطلب</span><span class="num">${iqd(e.comm)}</span></div>
           <div class="q"><span>التوصيل</span><span class="num">${iqd(e.del)}</span></div></div>
         <div class="bigp"><span class="lbl">🛍️ سلتك · ${P.pieces} قطعة</span><span class="amt num">${iqd(e.total)}</span><span class="inc">شامل البضاعة والتوصيل · الشحن ينضاف لمن توصل طلبيتك للعراق</span></div>
         ${e.saved>0?`<div class="saved">وفّرت ${iqd(e.saved)} بالكوبون</div>`:""}
@@ -264,7 +271,6 @@ function render(){
         <div class="rowbox">
           <div class="q"><span>البضاعة${e.c?` <small class="sub">(بعد كوبون ${esc(e.c.code)} ${+e.c.pct}%)</small>`:""}</span><span class="num">${iqd(e.goods)}</span></div>
           <div class="q"><span>الشحن للعراق ✈️</span><span class="sub">ينحسب لمن يوصل العراق</span></div>
-          <div class="q"><span>خدمة الطلب</span><span class="num">${iqd(e.comm)}</span></div>
           <div class="q"><span>التوصيل</span><span class="num">${iqd(e.del)}</span></div></div>
         <div class="bigp"><span class="lbl">🛍️ سلتك · ${R.pieces} قطعة</span><span class="amt num">${iqd(e.total)}</span><span class="inc">شامل البضاعة والتوصيل · الشحن ينضاف لمن توصل طلبيتك للعراق</span></div>
         ${e.saved>0?`<div class="saved">وفّرت ${iqd(e.saved)} بالكوبون</div>`:""}
@@ -374,7 +380,7 @@ function render(){
         <div class="field"><label for="cAddr">المنطقة / أقرب نقطة دالة</label><input id="cAddr" value="${esc(me.address)}"></div></div>
         <div class="field"><label for="cNote">ملاحظة (اختياري)</label><input id="cNote"></div></div>
       <p class="err" id="err"></p>
-      <button class="btn" type="button" id="send">${allP&&shipMode!=="sea"?"أكّد طلبي بهذا السعر":"أرسل طلبي"}</button>
+      <button class="btn" type="button" id="send">${allP&&price()&&shipMode!=="sea"?"أكّد طلبي بهذا السعر":"أرسل طلبي"}</button>
       <p class="sub">${allP?"الشحن يوزنونه لمن توصل طلبيتك للعراق وينضاف لحسابك، ونبلغك بيه قبل التوصيل.":"السعر بالدينار يوصلك بعد المراجعة، والشحن ينضاف لمن يوصل العراق."}</p>`;
     flash="";
     el.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{cart.splice(+b.dataset.k,1);saveCart();render()});
@@ -410,7 +416,6 @@ function render(){
       <div class="q"><span>السعر الأصلي</span><span class="num"><s>${iqd(+o.goods_iqd+ +o.saved_iqd)}</s></span></div>
       ${+o.saved_iqd>0?`<div class="q d"><span>خصومات${o.coupon_code?` وكوبون ${esc(o.coupon_code)}`:""}</span><span class="num">-${iqd(o.saved_iqd)}</span></div>`:""}
       <div class="q"><span>الشحن للعراق ${o.ship_mode==="sea"?"(بحري 🚢)":"(جوي ✈️)"}</span>${+o.ship_iqd>0?`<span class="num">${iqd(o.ship_iqd)}</span>`:`<span class="sub">ينحسب لمن يوصل العراق</span>`}</div>
-      <div class="q"><span>خدمة الطلب</span><span class="num">${iqd(o.comm_iqd)}</span></div>
       <div class="q"><span>التوصيل</span><span class="num">${iqd(o.delivery_iqd)}</span></div>
       <div class="q t"><span>${+o.ship_iqd>0?"المجموع":"المجموع (بدون الشحن)"}</span><span class="num">${iqd(o.total_iqd)}</span></div></div>
       ${+o.saved_iqd>0?`<div class="saved">وفّرت ${iqd(o.saved_iqd)} بالخصومات</div>`:""}${o.admin_note?`<p class="sub">${esc(o.admin_note)}</p>`:""}`;
@@ -441,7 +446,8 @@ async function loadOrders(){
 async function boot(){
   render();
   if(!db)return;
-  const [s,c]=await Promise.all([db.from("settings").select("*").eq("id",1).single(),db.from("coupons").select("*").eq("active",true)]);
+  const [s,c]=await Promise.all([db.rpc("shop_info"),db.from("coupons").select("*").eq("active",true)]);
+  loaded=true;
   if(s.data){settings=s.data;$("shopName").textContent=settings.shop_name;document.title=settings.shop_name;
     shopTheme(settings.shop_theme);try{localStorage.setItem("shop_theme",settings.shop_theme||"lux")}catch{}}
   if(c.data)coupons=c.data;
