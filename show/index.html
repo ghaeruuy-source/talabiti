@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>طلبيتي | نسخة عرض</title>
+<meta name="theme-color" content="#1b1420">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700&display=swap">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;height:100dvh;background:#ece4ea;font:400 15px/1.5 Almarai,system-ui,sans-serif;color:#fff}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px 16px;background:#1b1420}
+header p{margin:0;font-weight:700}
+.sw{display:flex;gap:4px;padding:4px;border-radius:12px;background:#ffffff1f}
+.sw button{min-height:40px;padding:0 16px;border:0;border-radius:9px;background:none;color:#fff;font:700 15px Almarai,system-ui,sans-serif;cursor:pointer}
+.sw button[aria-pressed=true]{background:#fff;color:#1b1420}
+.sw button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+main{flex:1;min-height:0;display:flex;justify-content:center}
+iframe{width:100%;height:100%;border:0;background:#fff}
+iframe[hidden]{display:none}
+@media (max-width:520px){header{justify-content:center}.sw{width:100%}.sw button{flex:1;padding:0 8px}}
+</style>
+</head>
+<body>
+<header>
+  <p>نسخة عرض للمشاهدة فقط</p>
+  <div class="sw" role="group" aria-label="اختار الشاشة">
+    <button type="button" data-v="shop" aria-pressed="true">صفحة الزبون</button>
+    <button type="button" data-v="panel" aria-pressed="false">لوحة الإدارة</button>
+  </div>
+</header>
+<main>
+  <iframe id="shop" src="shop.html" title="صفحة الزبون"></iframe>
+  <iframe id="panel" src="panel.html" title="لوحة الإدارة" hidden></iframe>
+</main>
+<script>
+document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-v]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll("iframe").forEach(f => { f.hidden = f.id !== b.dataset.v; });
+});
+</script>
+</body>
+</html>

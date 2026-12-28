@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>طلبيتي</title>
+<meta name="description" content="تسوّق من شي ان الإمارات، وإحنا نوصلها لباب بيتك بالعراق.">
+<meta name="theme-color" content="#0E0D12">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-48.png" sizes="48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="shop.css?v=6">
+<script>
+// شكل الصفحة يجي من الإعدادات، ونحفظ آخر شكل حتى ما ترمش الصفحة بلون ثاني
+function shopTheme(t){const lux=t!=="light";document.documentElement.classList.toggle("lux",lux);document.querySelector('meta[name="theme-color"]').content=lux?"#0E0D12":"#FFFFFF"}
+try{shopTheme(localStorage.getItem("shop_theme"))}catch{shopTheme()}
+</script>
+</head>
+<body>
+<header class="bar"><div class="container"><span class="brand"><img class="mark" src="logo.svg" alt="" width="34" height="40"><b id="shopName">طلبيتي</b></span><span class="tag">من شي ان الإمارات لباب بيتك</span></div></header>
+<main class="container" id="view" aria-live="polite"></main>
+<nav class="tabs" aria-label="أقسام الموقع">
+  <button type="button" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>الرئيسية</button>
+  <button type="button" data-tab="add"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>أضف قطعة</button>
+  <button type="button" data-tab="cart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>السلة<span class="badge" id="cartBadge" hidden></span></button>
+  <button type="button" data-tab="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v10l8 4 8-4V7z"/><path d="m4 7 8 4 8-4M12 11v10"/></svg>طلباتي<span class="badge" id="ordBadge" hidden></span></button>
+</nav>
+<script>
+// الأرقام العربية (٠١٢٣) تنكتب عادي بكل خانات الأرقام وتتحول لأرقام إنكليزية
+document.addEventListener("input",e=>{const t=e.target;if(!t||!t.hasAttribute||!t.hasAttribute("data-num"))return;
+  const v=t.value.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٫,]/g,".").replace(/[^0-9.\-]/g,"");
+  if(v!==t.value){const p=t.selectionStart;t.value=v;try{t.setSelectionRange(p,p)}catch{}}},true);
+</script>
+<script src="config.js?v=20261227"></script>
+<script src="supabase.js"></script>
+<script>
+const cfg=window.TALABITI||{};
+const db=(cfg.SUPABASE_URL&&window.supabase)?supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY):null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const iqd=n=>Math.round(+n||0).toLocaleString("en-US")+" د.ع";
+const aed=n=>iqd(Math.round((+n||0)*(+settings.rate_aed||0)/250)*250);
+const STAGES=["انطلب من شي ان","بالطريق للعراق","وصل المخزن","بالتوصيل","تسلّم"];
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let settings={rate_aed:410,shop_name:"طلبيتي",shein_url:"https://ar.shein.com/",whatsapp:""},coupons=[],orders=[];
+let cart=store.get("cart",[]),me=store.get("me",{name:"",phone:"",city:"",address:""}),codes=store.get("codes",[]);
+let tab="home",flash="",draft={},shipMode=store.get("ship","air");
+let calcStage="form",calcData={},calcErr="";
+// طلب تسعير سريع: الزبون يلصق الرابط، حامد يسعّر، والسعر يطلع هنا لحاله
+let preq=store.get("preq",null),pollT=null;
+if(preq&&preq.code)calcStage=preq.priced?"priced":"waiting";
+
+// رابط مشارك من تطبيق شي ان (أندرويد) أو ?link=
+const qp=new URLSearchParams(location.search);
+const shared=[qp.get("url"),qp.get("text"),qp.get("link")].filter(Boolean).join(" ");
+const LINK_RE=/https?:\/\/[^\s]*shein\.(com|top)[^\s]*/i;
+const m=shared.match(LINK_RE);
+const IN_APP=/TalabitiApp/.test(navigator.userAgent);
+if(m){
+  const num=v=>{const x=parseFloat(String(v||"").replace(/[^0-9.]/g,""));return x>0?x:""};
+  let sale=num(qp.get("sale")),orig=num(qp.get("orig"));
+  if(!orig)orig=sale; if(sale&&orig&&sale>orig)[sale,orig]=[orig,sale];
+  draft={link:m[0],name:(qp.get("name")||"").replace(/\s*\|\s*SHEIN.*$/i,"").slice(0,120),img:/^https:\/\//.test(qp.get("img")||"")?qp.get("img"):"",orig,sale:sale===orig?"":sale,size:(qp.get("size")||"").slice(0,30)};
+  tab="add";history.replaceState(null,"",location.pathname)}
+
+function bestCoupon(sale){return coupons.filter(c=>sale>=+c.min_aed).sort((a,b)=>b.pct-a.pct)[0]||null}
+function saveCart(){store.set("cart",cart)}
+const KG_PC=0.35;
+const waNum=v=>{let d=String(v||"").replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);if(d.startsWith("0"))d="964"+d.slice(1);return d.length>=10?d:""};
+// نفس حساب السيرفر: كوبون + شحن جوي بوزن تقريبي للقطع + خدمة + توصيل
+function estimate(sale,pcs,mode){const S=settings,c=bestCoupon(sale),net=sale-(c?sale*c.pct/100:0),R=+S.rate_aed||0;
+  const goods=Math.round(net*R),ship=null,comm=Math.round(net*R*(+S.commission_pct||0)/100),del=+S.delivery||0;
+  return{c,goods,ship,comm,del,total:goods+(ship||0)+comm+del,saved:Math.round((sale-net)*R)}}
+function estBox(e){return`<div class="quote">
+  <div class="q"><span>البضاعة${e.c?` (بعد كوبون ${esc(e.c.code)} ${+e.c.pct}%)`:""}</span><span class="num">${iqd(e.goods)}</span></div>
+  <div class="q"><span>الشحن للعراق</span><span class="num">${e.ship==null?"ينحسب لمن يوصل العراق":iqd(e.ship)}</span></div>
+  <div class="q"><span>خدمة الطلب</span><span class="num">${iqd(e.comm)}</span></div>
+  <div class="q"><span>التوصيل</span><span class="num">${iqd(e.del)}</span></div>
+  <div class="q t"><span>${e.ship==null?"المجموع بدون الشحن":"السعر النهائي"}</span><span class="num">${iqd(e.total)}</span></div></div>
+  ${e.saved>0?`<div class="saved">وفّرت ${iqd(e.saved)} بالكوبون</div>`:""}`}
+function readBox(R){return`<p class="sub">✓ قرينا سلتك: <b>${R.pieces}</b> قطعة. إذا الرقم غلط ارفع صورة أوضح.</p>${estBox(estimate(R.total_aed,R.pieces,shipMode))}`}
+// نصغّر الصورة قبل لا نرفعها حتى تروح بسرعة
+function shrink(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);
+  img.onload=()=>{const M=1568,k=Math.min(1,M/Math.max(img.width,img.height)),cv=document.createElement("canvas");cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);
+    cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(u);res(cv.toDataURL("image/jpeg",0.85))};
+  img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("img"))};img.src=u})}
+async function runQuote(){
+  calcData.link=(($("qLink")&&$("qLink").value)||calcData.link||"").trim();
+  const lm=calcData.link.match(LINK_RE);
+  if(!lm){calcErr="الصق رابط سلتك من شي ان.";render();return}
+  calcData.link=lm[0];
+  if(!calcData.imgData){calcErr="صوّر سلتك وبيها المجموع، وارفع الصورة.";render();return}
+  if(!db){calcErr="الموقع بعده مو مربوط، جرّب بعدين.";render();return}
+  calcErr="";calcStage="loading";render();scrollTo(0,0);
+  let i=0;const adv=()=>{const a=$("qs"+i);if(a){a.classList.remove("on");a.classList.add("done")}i++;const b=$("qs"+i);if(b)b.classList.add("on")};
+  const t1=setTimeout(adv,1500),t2=setTimeout(adv,3200);
+  let res=null;
+  try{const [{data,error}]=await Promise.all([db.functions.invoke("cart-price",{body:{image:calcData.imgData}}),new Promise(z=>setTimeout(z,1800))]);res=error?null:data}catch{}
+  clearTimeout(t1);clearTimeout(t2);
+  if(res&&res.ok&&res.read_id){calcData.read=res;calcStage="result"}
+  else{calcStage="form";calcErr=res&&res.nokey?"التسعير الفوري مو مفعّل بعد. أضف سلتك من «أضف قطعة» وصاحب الصفحة يسعّرها.":(res&&res.reason)||"ما كدرنا نقرا صورة سلتك. جرّب سكرين شوت أوضح وبيه المجموع."}
+  if(tab==="calc")render();
+}
+// تسعير فوري: القطع تنقرا من الرابط، والزبون يحدد العدد، والسعر ينحسب بالسيرفر
+async function instantQuote(){
+  calcData.link=(($("qLink")&&$("qLink").value)||calcData.link||"").trim();
+  const lm=calcData.link.match(LINK_RE);
+  if(!lm){calcErr="الصق رابط سلتك من شي ان.";render();return}
+  if(!db){calcErr="الموقع بعده مو مربوط، جرّب بعدين.";render();return}
+  const ph=(($("qPhone")&&$("qPhone").value)||"").trim();
+  if(ph&&!/^(0?7\d{9}|9647\d{9})$/.test(ph.replace(/\D/g,""))){calcErr="اكتب رقم موبايل عراقي صحيح، أو خليه فارغ.";render();return}
+  if(ph){me.phone=ph;store.set("me",me)}
+  calcData.phone=ph;calcErr="";calcStage="loading";render();scrollTo(0,0);
+  let i=0;const adv=()=>{const a=$("qs"+i);if(a){a.classList.remove("on");a.classList.add("done")}i++;const b=$("qs"+i);if(b)b.classList.add("on")};
+  const t1=setTimeout(adv,2500),t2=setTimeout(adv,6000);
+  let res=null;
+  try{const {data,error}=await db.functions.invoke("link-quote",{body:{action:"read",text:calcData.link}});res=error?null:data}catch{}
+  clearTimeout(t1);clearTimeout(t2);
+  if(res&&res.ok){calcData.lq={id:res.id,items:res.items.map(x=>({...x,qty:1})),gone:res.unavailable||[],total:res.total_count};calcStage="pick";render();scrollTo(0,0);return}
+  // ما انقرت: نرجع للتسعير اليدوي حتى الزبون ما يوگف
+  calcStage="form";render();await requestPrice();
+}
+async function confirmPick(){
+  const L=calcData.lq;if(!L)return;
+  const b=$("lqGo");if(b){b.disabled=true;b.textContent="دنحسب السعر…"}
+  let res=null;
+  try{const {data,error}=await db.functions.invoke("link-quote",{body:{action:"price",id:L.id,qty:L.items.map(x=>x.qty),phone:calcData.phone||me.phone||""}});res=error?null:data}catch{}
+  if(!res||!res.ok){calcErr=(res&&res.reason)||"صار خطأ، جرّب مرة ثانية.";if(/انتهت/.test(calcErr)){calcData.lq=null;calcStage="form"}render();return}
+  preq={code:res.code,link:calcData.link,at:Date.now(),priced:{total_aed:+res.total_aed,pieces:+res.pieces}};store.set("preq",preq);
+  calcErr="";calcData={};calcStage="priced";render();scrollTo(0,0);
+}
+async function requestPrice(){
+  calcData.link=(($("qLink")&&$("qLink").value)||calcData.link||"").trim();
+  const lm=calcData.link.match(LINK_RE);
+  if(!lm){calcErr="الصق رابط سلتك من شي ان.";render();return}
+  if(!db){calcErr="الموقع بعده مو مربوط، جرّب بعدين.";render();return}
+  const ph=(($("qPhone")&&$("qPhone").value)||"").trim();
+  if(ph&&!/^(0?7\d{9}|9647\d{9})$/.test(ph.replace(/\D/g,""))){calcErr="اكتب رقم موبايل عراقي صحيح، أو خليه فارغ.";render();return}
+  if(ph){me.phone=ph;store.set("me",me)}
+  $("qGo").disabled=true;$("qGo").textContent="دا يرسل…";
+  const {data,error}=await db.rpc("request_price",{p_link:lm[0],p_phone:ph});
+  if(error){calcErr=error.message||"صار خطأ، جرّب مرة ثانية.";render();return}
+  const row=Array.isArray(data)?data[0]:data;
+  preq={code:row.code,link:lm[0],at:Date.now()};store.set("preq",preq);
+  calcErr="";calcData={};calcStage="waiting";render();scrollTo(0,0);startPoll();
+}
+async function checkPrice(){
+  if(!db||!preq||!preq.code||preq.priced)return;
+  const {data}=await db.rpc("check_price",{p_code:preq.code});
+  const r=Array.isArray(data)?data[0]:data;
+  if(!r){preq=null;store.set("preq",null);calcStage="form";stopPoll();if(tab==="calc")render();return}
+  if(r.status==="priced"&&!r.used){preq.priced={total_aed:+r.total_aed,pieces:+r.pieces};store.set("preq",preq);calcStage="priced";stopPoll();
+    try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch{}
+    document.title="✓ وصل سعر سلتك";if(tab!=="calc")tab="calc";render();scrollTo(0,0)}
+  else if(r.status==="rejected"){calcErr=r.admin_note||"ما كدرنا نسعّر هالسلة. تأكد من الرابط أو راسلنا واتساب.";preq=null;store.set("preq",null);calcStage="form";stopPoll();if(tab==="calc")render()}
+  else if(r.used){preq=null;store.set("preq",null);calcStage="form";stopPoll()}
+}
+function startPoll(){stopPoll();pollT=setInterval(checkPrice,5000)}
+function stopPoll(){if(pollT){clearInterval(pollT);pollT=null}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&preq&&!preq.priced)checkPrice()});
+function tabs(){
+  document.body.dataset.tab=tab;
+  document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===tab));
+  const cq=cart.reduce((a,c)=>a+c.qty,0);$("cartBadge").hidden=!cq;$("cartBadge").textContent=cq;
+  const need=orders.filter(o=>o.status==="quoted").length;$("ordBadge").hidden=!need;$("ordBadge").textContent=need;
+}
+function go(t){tab=t;render();scrollTo(0,0)}
+
+function render(){
+  tabs();const el=$("view");
+  const notice=!db?`<p class="err">الموقع بعده مو مربوط بقاعدة البيانات.</p>`:"";
+  if(tab==="home"){
+    el.innerHTML=`${notice}
+      <div class="pcal"><div class="top"><span class="chip">⚡ تسعير سريع</span><h2>شگد سعر سلتك؟</h2><p>الصق رابط سلتك بس، ويوصلك سعرها بالدينار خلال دقائق. الشحن ينضاف لمن توصل العراق.</p>
+        <button class="btn" type="button" id="goCalc">احسب سعر سلتي ←</button></div></div>
+      ${IN_APP?"":`<div class="card paste"><h3>رجعت من شي ان؟ الصق رابط القطعة أو رابط سلتك هنا</h3>
+        <div class="field"><input id="hLink" class="ltr" inputmode="url" placeholder="الصق الرابط هنا" aria-label="رابط القطعة"></div>
+        <div class="two"><button class="btn ghost" type="button" id="hPaste">📋 الصق</button><button class="btn" type="button" id="hNext">التالي</button></div>
+        <p class="err" id="hErr"></p></div>`}
+      <div class="hero"><h2>تسوّق من شي ان الإمارات، وإحنا نوصلها لباب بيتك</h2>
+        <p>كل الخصومات اللي تشوفها بشي ان تنحسبلك، وفوكاها كوبونات عروض اليوم.</p>
+        <a class="btn" href="${esc(settings.shein_url)}" target="_blank" rel="noopener">تسوّق من شي ان</a></div>
+      <button class="btn ghost" type="button" id="goCart">عندك سلة جاهزة بشي ان؟ الصق رابطها</button>
+      <div class="card"><h3>شلون تطلب</h3>${IN_APP?`<ol class="howto">
+        <li>اضغط «تسوّق من شي ان» وتصفح عادي</li>
+        <li>بصفحة القطعة اختار القياس واضغط <b>＋ أضف لطلبي</b></li>
+        <li>تأكد من التفاصيل وضيفها للسلة، وكرر لكل قطعة</li>
+        <li>أرسل سلتك، ويوصلك السعر النهائي بالدينار. ما تدفع شي قبل ما توافق</li></ol>`:`<ol class="howto">
+        <li>اضغط «تسوّق من شي ان»، ينفتح شي ان بصفحة ثانية. اختار القطعة اللي تعجبك</li>
+        <li>بصفحة القطعة اضغط زر المشاركة <b>↗</b> واختار <b>نسخ الرابط</b></li>
+        <li>ارجع لهالصفحة (من التبويبات أو زر الرجوع)، اضغط <b>📋 الصق</b> فوق، و«التالي»</li>
+        <li>اكتب السعر والقياس، ضيفها للسلة، وكرر لكل قطعة</li>
+        <li>أرسل سلتك، ويوصلك السعر النهائي بالدينار. ما تدفع شي قبل ما توافق</li></ol>`}</div>
+      ${coupons.length?`<h3>عروض اليوم</h3>${coupons.map(c=>`<div class="coupon"><div><b>خصم ${+c.pct}%</b><p class="sub">${+c.min_aed?`على طلبك فوق ${aed(c.min_aed)}`:"على أي طلب"}</p></div><span class="pill new ltr">${esc(c.code)}</span></div>`).join("")}<p class="sub">ما تحتاج تكتب الكود، ينحسب وحده على طلبك.</p>`:""}
+      ${IN_APP?"":`<p class="sub" style="text-align:center">نصيحة: ضيف هالموقع لشاشة موبايلك (من قائمة المتصفح ← إضافة للشاشة الرئيسية) حتى ترجعله بسرعة.</p>`}
+      ${settings.whatsapp?`<p class="sub" style="text-align:center">عندك سؤال؟ واتساب: <a class="ltr" href="https://wa.me/${esc(settings.whatsapp)}" target="_blank" rel="noopener">${esc(settings.whatsapp)}</a></p>`:""}`;
+    $("goCart").onclick=()=>go("calc");
+    $("goCalc").onclick=()=>{calcErr="";go("calc")};
+    if($("hPaste"))$("hPaste").onclick=async()=>{try{const t=await navigator.clipboard.readText();$("hLink").value=t;$("hErr").textContent=""}catch{$("hErr").textContent="المتصفح ما سمح. اضغط مطولاً بالخانة واختار لصق."}};
+    if($("hNext"))$("hNext").onclick=()=>{const lm=$("hLink").value.match(LINK_RE);if(!lm){$("hErr").textContent="هذا مو رابط من شي ان. انسخه من زر المشاركة بصفحة القطعة.";return}draft={link:lm[0],cart:/cart|bag|share|سلة|السلة/i.test($("hLink").value)};go("add")};
+    return;
+  }
+  if(tab==="calc"){
+    if(calcStage==="loading"){
+      el.innerHTML=`<div class="loader"><div class="orb">🚚</div><h3>دنحضّر التسعيرة</h3><p class="sub">تاخذ من ٥ لـ ٢٠ ثانية عادةً.</p><div class="bar"><i></i></div>
+        <div class="steps"><div class="s on" id="qs0"><span class="n">1</span>دنقرأ سلتك…</div><div class="s" id="qs1"><span class="n">2</span>دنحسب الشحن للعراق…</div><div class="s" id="qs2"><span class="n">3</span>دنحوّل الأسعار للدينار…</div></div></div>`;
+      return;
+    }
+    if(calcStage==="pick"&&calcData.lq){
+      const L=calcData.lq,USD=3.6725;
+      const sumUsd=L.items.reduce((a,x)=>a+x.usd*x.qty,0),pcs=L.items.reduce((a,x)=>a+x.qty,0);
+      const e=estimate(sumUsd*USD,pcs,"air"),unit=x=>estimate(x.usd*USD,1,"air").goods;
+      el.innerHTML=`<div class="pcal">
+        <div class="top"><span class="chip">⚡ انقرت سلتك</span><h2>${L.items.length} قطعة بسلتك</h2><p>حدد عدد كل قطعة بـ + و−، وإذا ما تريد قطعة صفّرها.</p></div>
+        <div class="card lq">${L.items.map((x,i)=>`<div class="lqi ${x.qty?"":"off"}">
+          ${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:`<span class="ph">🛍️</span>`}
+          <div class="inf"><b>${esc(x.name)}</b>${x.attr?`<span class="sub">${esc(x.attr)}</span>`:""}<span class="num">${iqd(unit(x))}</span></div>
+          <div class="qc"><button type="button" class="qb" data-i="${i}" data-d="1" aria-label="زيادة">+</button><output class="num">${x.qty}</output><button type="button" class="qb" data-i="${i}" data-d="-1" aria-label="تقليل">−</button></div></div>`).join("")}
+        ${L.gone.length?`<details><summary class="sub">${L.gone.length} قطعة نافدة بشي ان (ما تنحسب)</summary>${L.gone.map(x=>`<div class="lqi off"><span class="ph">✕</span><div class="inf"><b>${esc(x.name)}</b><span class="sub">${esc(x.attr)}</span></div></div>`).join("")}</details>`:""}</div>
+        <div class="bigp"><span class="lbl">🛍️ ${pcs} قطعة</span><span class="amt num">${iqd(pcs?e.total:0)}</span><span class="inc">شامل البضاعة والتوصيل · الشحن ينضاف لمن توصل طلبيتك للعراق</span></div>
+        ${calcErr?`<p class="err">${esc(calcErr)}</p>`:""}
+        <button class="btn" type="button" id="lqGo" ${pcs?"":"disabled"}>ثبّت السعر ←</button>
+        <button class="btn ghost" type="button" id="lqBack">سلة ثانية</button></div>`;
+      el.querySelectorAll(".qb").forEach(b=>b.onclick=()=>{const x=L.items[+b.dataset.i];x.qty=Math.max(0,Math.min(50,x.qty+ +b.dataset.d));calcErr="";render()});
+      $("lqGo").onclick=confirmPick;
+      $("lqBack").onclick=()=>{calcData={};calcStage="form";calcErr="";render()};
+      return;
+    }
+    if(calcStage==="waiting"&&preq){
+      el.innerHTML=`<div class="loader"><div class="orb">⏳</div><h3>سعرك يوصلك خلال دقائق</h3>
+        <p class="sub">وصلنا رابط سلتك، ونفتحها ونسعّرها هسه. خلي هالصفحة مفتوحة، والسعر يطلع هنا لحاله.</p><div class="bar"><i></i></div>
+        <p class="sub ltr" style="word-break:break-all;opacity:.7">${esc(preq.link)}</p>
+        ${settings.whatsapp?`<p class="sub">مستعجل؟ <a href="https://wa.me/${esc(waNum(settings.whatsapp))}?text=${encodeURIComponent("مرحبا، طلبت سعر سلة من الموقع، كود "+preq.code)}" target="_blank" rel="noopener">راسلنا واتساب</a></p>`:""}
+        <button class="btn ghost" type="button" id="qCancel">إلغاء وسلة ثانية</button></div>`;
+      $("qCancel").onclick=()=>{preq=null;store.set("preq",null);stopPoll();calcStage="form";render()};
+      if(!pollT)startPoll();
+      return;
+    }
+    if(calcStage==="priced"&&preq&&preq.priced){
+      const P=preq.priced,e=estimate(P.total_aed,P.pieces,"air"),dep=Math.round(e.total*(+settings.deposit_pct||0)/100/1000)*1000;
+      el.innerHTML=`<div class="pcal">
+        <div class="rowbox">
+          <div class="q"><span>البضاعة${e.c?` <small class="sub">(بعد كوبون ${esc(e.c.code)} ${+e.c.pct}%)</small>`:""}</span><span class="num">${iqd(e.goods)}</span></div>
+          <div class="q"><span>الشحن للعراق ✈️</span><span class="sub">ينحسب لمن يوصل العراق</span></div>
+          <div class="q"><span>خدمة الطلب</span><span class="num">${iqd(e.comm)}</span></div>
+          <div class="q"><span>التوصيل</span><span class="num">${iqd(e.del)}</span></div></div>
+        <div class="bigp"><span class="lbl">🛍️ سلتك · ${P.pieces} قطعة</span><span class="amt num">${iqd(e.total)}</span><span class="inc">شامل البضاعة والتوصيل · الشحن ينضاف لمن توصل طلبيتك للعراق</span></div>
+        ${e.saved>0?`<div class="saved">وفّرت ${iqd(e.saved)} بالكوبون</div>`:""}
+        ${dep>0?`<div class="dep"><span>🏷️ العربون المطلوب</span><span class="num">${iqd(dep)}</span></div>`:""}
+        <button class="btn" type="button" id="qOrder">اطلبها هسه ←</button>
+        <button class="btn ghost" type="button" id="qAgain">احسب سلة ثانية</button></div>`;
+      $("qOrder").onclick=()=>{cart=cart.filter(i=>i.req!==preq.code);cart.push({link:preq.link,name:`سلة شي ان كاملة (${P.pieces} قطعة)`,size:"—",qty:1,orig:P.total_aed,sale:P.total_aed,img:"",basket:true,count:P.pieces,req:preq.code});
+        saveCart();shipMode="air";store.set("ship","air");calcStage="form";go("cart")};
+      $("qAgain").onclick=()=>{preq=null;store.set("preq",null);calcData={};calcStage="form";calcErr="";render()};
+      return;
+    }
+    if(calcStage==="result"&&calcData.read){
+      const R=calcData.read,e=estimate(R.total_aed,R.pieces,"air"),dep=Math.round(e.total*(+settings.deposit_pct||0)/100/1000)*1000;
+      el.innerHTML=`<div class="pcal">
+        <div class="rowbox">
+          <div class="q"><span>البضاعة${e.c?` <small class="sub">(بعد كوبون ${esc(e.c.code)} ${+e.c.pct}%)</small>`:""}</span><span class="num">${iqd(e.goods)}</span></div>
+          <div class="q"><span>الشحن للعراق ✈️</span><span class="sub">ينحسب لمن يوصل العراق</span></div>
+          <div class="q"><span>خدمة الطلب</span><span class="num">${iqd(e.comm)}</span></div>
+          <div class="q"><span>التوصيل</span><span class="num">${iqd(e.del)}</span></div></div>
+        <div class="bigp"><span class="lbl">🛍️ سلتك · ${R.pieces} قطعة</span><span class="amt num">${iqd(e.total)}</span><span class="inc">شامل البضاعة والتوصيل · الشحن ينضاف لمن توصل طلبيتك للعراق</span></div>
+        ${e.saved>0?`<div class="saved">وفّرت ${iqd(e.saved)} بالكوبون</div>`:""}
+        ${dep>0?`<div class="dep"><span>🏷️ العربون المطلوب</span><span class="num">${iqd(dep)}</span></div>`:""}
+        <p class="sub" style="text-align:center">قرينا من صورتك: ${R.pieces} قطعة. إذا الرقم غلط ارجع وارفع صورة أوضح.</p>
+        <button class="btn" type="button" id="qOrder">اطلبها هسه ←</button>
+        <button class="btn ghost" type="button" id="qAgain">احسب سلة ثانية</button></div>`;
+      $("qOrder").onclick=()=>{cart.push({link:calcData.link,name:`سلة شي ان كاملة (${R.pieces} قطعة)`,size:"—",qty:1,orig:R.total_aed,sale:R.total_aed,img:"",basket:true,count:R.pieces,read_id:R.read_id});
+        saveCart();shipMode="air";store.set("ship","air");calcData={};calcStage="form";go("cart")};
+      $("qAgain").onclick=()=>{calcData={};calcStage="form";calcErr="";render()};
+      return;
+    }
+    el.innerHTML=`<div class="pcal">
+      <div class="top"><span class="chip">⚡ تسعير سريع</span><h2>شگد سعر سلتك؟</h2><p>الصق رابط سلتك بس، وسعرك بالدينار يوصلك هنا خلال دقائق. الشحن ينحسب لمن توصل طلبيتك للعراق.</p></div>
+      <div class="card">
+        <div class="field"><label for="qLink">رابط سلتك من شي ان</label><input id="qLink" class="ltr" inputmode="url" placeholder="https://onelink.shein.com/..." value="${esc(calcData.link||"")}"></div>
+        <button class="btn ghost" type="button" id="qPaste">📋 الصق الرابط</button>
+        <div class="field"><label for="qPhone">رقم موبايلك (اختياري، حتى نراسلك إذا احتجنا)</label><input id="qPhone" class="ltr" inputmode="tel" placeholder="07xx xxx xxxx" value="${esc(me.phone||"")}"></div>
+        <details ${calcData.imgData?"open":""}><summary class="sub" style="cursor:pointer">📷 عندك صورة سلتك وبيها المجموع؟ ارفعها وشوف السعر فوراً</summary>
+          <label class="drop ${calcData.imgData?"has":""}" for="qImg"><span class="big">${calcData.imgData?"✓":"📷"}</span>
+            <span>${calcData.imgData?"انضافت صورة سلتك — اضغط حتى تغيّرها":"ارفع سكرين شوت للسلة وبيها المجموع"}</span></label>
+          <input id="qImg" type="file" accept="image/*" hidden></details>
+        ${calcErr?`<p class="err">${esc(calcErr)}</p>`:""}
+        <button class="btn" type="button" id="qGo">شوف السعر ←</button>
+        <p class="sub" style="text-align:center">🔒 ما نحتاج حسابك ولا الباسورد — بس رابط السلة.</p></div>
+      <div class="card"><h3>شلون أنسخ رابط سلتي؟</h3><ol class="howto"><li>افتح تطبيق شي ان وروح للسلة</li><li>اضغط زر المشاركة ↗ واختار نسخ الرابط</li><li>الصقه فوك واضغط «شوف السعر»</li></ol></div></div>`;
+    $("qPaste").onclick=async()=>{try{const t=await navigator.clipboard.readText(),u=t.match(LINK_RE);$("qLink").value=u?u[0]:t}catch{calcErr="المتصفح ما سمح. اضغط مطولاً بالخانة واختار لصق.";calcData.link=$("qLink").value;render()}};
+    $("qImg").onchange=async()=>{const f=$("qImg").files[0];if(!f)return;calcData.link=$("qLink").value;try{calcData.imgData=await shrink(f);calcErr=""}catch{calcErr="ما كدرنا نفتح الصورة، جرّب صورة ثانية."}render()};
+    $("qLink").onchange=$("qLink").onpaste=()=>setTimeout(()=>{const q=$("qLink");if(!q)return;const u=q.value.match(LINK_RE);if(u)q.value=u[0]},0);
+    $("qGo").onclick=()=>calcData.imgData?runQuote():instantQuote();
+    return;
+  }
+  if(tab==="add"){
+    const C=!!draft.cart;
+    el.innerHTML=`<div class="two"><button type="button" class="btn ${C?"ghost":""}" id="mItem">قطعة وحدة</button><button type="button" class="btn ${C?"":"ghost"}" id="mCart">سلة كاملة</button></div>
+      <h3>${C?"أرسل سلتك من شي ان":"أضف قطعة من شي ان"}</h3>${!C&&draft.img?`<img src="${esc(draft.img)}" alt="" style="width:100%;max-height:260px;object-fit:contain;border-radius:12px;background:var(--card)">`:""}
+      ${C?`<p class="sub">١) بتطبيق شي ان افتح السلة ← زر المشاركة ↗ ← نسخ الرابط، والصقه هنا.<br>٢) صوّر سلتك (سكرين شوت) وبيها المجموع، وارفعها، ويطلعلك السعر النهائي بالدينار فوراً.</p>`:(draft.link?`<p class="sub">✓ وصلت القطعة. اكتب القياس واللون مثل ما اخترتها بشي ان.</p>`:"")}
+      <div class="field"><label for="dLink">${C?"رابط السلة":"رابط القطعة"}</label><input id="dLink" class="ltr" inputmode="url" placeholder="الصق الرابط هنا" value="${esc(draft.link)}"></div>
+      ${draft.link?"":`<button class="btn ghost" type="button" id="dPaste">📋 الصق الرابط</button>`}
+      ${C?`<button class="btn" type="button" id="dNow">⚡ شوف السعر فوراً من الرابط</button><p class="sub" style="text-align:center">أو ارفع صورة سلتك:</p>`:""}
+      ${C?`<label class="btn ghost" for="dImg" id="dImgL" style="cursor:pointer">📷 ${draft.read?"غيّر صورة السلة":"ارفع صورة سلتك"}</label><input id="dImg" type="file" accept="image/*" hidden>
+         <div id="dEst">${draft.read?readBox(draft.read):draft.readMsg?`<p class="sub">${esc(draft.readMsg)}</p>`:""}</div>
+         ${draft.read?"":`<div class="field"><label for="dCount">كم قطعة بالسلة؟</label><input id="dCount" type="text" inputmode="decimal" data-num min="1" max="200" inputmode="numeric" value="${esc(draft.count||"")}"></div>`}`
+         :`<div class="field"><label for="dName">شنو القطعة؟</label><input id="dName" value="${esc(draft.name)}" placeholder="مثلاً: فستان أسود"></div>`}
+      ${!C&&+draft.orig>0?`<p class="num">${+draft.sale>0&&+draft.sale<+draft.orig?`<s>${aed(draft.orig)}</s> <b>${aed(draft.sale)}</b>`:`<b>${aed(draft.orig)}</b>`} <span class="sub">تقريباً</span></p>`:""}
+      ${C?"":`<div class="two">
+        <div class="field"><label for="dSize">القياس واللون</label><input id="dSize" value="${esc(draft.size)}" placeholder="M، أسود"></div>
+        <div class="field"><label for="dQty">العدد</label><input id="dQty" type="text" inputmode="decimal" data-num min="1" max="20" value="${esc(draft.qty||1)}"></div>
+      </div>`}
+      ${C?"":`<p class="sub">حامد يتأكد من القطعة ويطلعلك السعر النهائي بالدينار.</p>`}
+      <p class="err" id="err"></p>
+      <button class="btn" type="button" id="addCart">${C?"أضف السلة لطلبي":"أضف للسلة"}</button>
+      <a class="btn ghost" href="${esc(settings.shein_url)}" target="_blank" rel="noopener">ارجع لشي ان</a>`;
+    const keep=()=>{draft.link=$("dLink").value;if($("dName"))draft.name=$("dName").value;if($("dCount"))draft.count=$("dCount").value};
+    if($("dImg"))$("dImg").onchange=async()=>{const f=$("dImg").files[0];if(!f)return;keep();
+      $("dEst").innerHTML=`<p class="sub">⏳ دا نقرا سلتك…</p>`;$("dImgL").style.pointerEvents="none";$("addCart").disabled=true;
+      let res=null;
+      try{const image=await shrink(f);const {data,error}=await db.functions.invoke("cart-price",{body:{image}});res=error?null:data}catch{}
+      draft.read=null;draft.readMsg="";
+      if(res&&res.ok&&res.read_id){draft.read={read_id:res.read_id,total:res.total,currency:res.currency,pieces:res.pieces,total_aed:res.total_aed};draft.count=res.pieces}
+      else if(res&&res.ok){draft.count=res.pieces;draft.readMsg=`قريت: ${res.pieces} قطعة. حامد يأكدلك السعر النهائي.`}
+      else draft.readMsg=res&&res.nokey?"اكتب عدد القطع، وحامد يسعّر سلتك ويرجعلك.":(res&&res.reason)||"ما كدرنا نقرا الصورة هسه. اكتب عدد القطع، وحامد يسعّر سلتك.";
+      render()};
+    if($("dNow"))$("dNow").onclick=()=>{const l=$("dLink").value.match(LINK_RE);if(!l){$("err").textContent="الصق رابط سلتك من شي ان.";return}
+      draft={};calcData={link:l[0]};calcErr="";calcStage="form";tab="calc";render();instantQuote()};
+    $("mItem").onclick=()=>{keep();draft.cart=false;render()};
+    $("mCart").onclick=()=>{keep();draft.cart=true;render()};
+    if($("dPaste"))$("dPaste").onclick=async()=>{try{const t=await navigator.clipboard.readText(),u=t.match(LINK_RE);$("dLink").value=u?u[0]:t}catch{$("err").textContent="المتصفح ما سمح. اضغط مطولاً بالخانة واختار لصق."}};
+    $("addCart").onclick=()=>{
+      if(C){
+        const lm=$("dLink").value.match(LINK_RE),R=draft.read,n=R?R.pieces:Math.round(+$("dCount").value||0);
+        if(!lm){$("err").textContent="الصق رابط سلتك من شي ان.";return}
+        if(!(n>0)){$("err").textContent="ارفع صورة سلتك، أو اكتب كم قطعة بيها.";return}
+        cart.push(R?{link:lm[0],name:`سلة شي ان كاملة (${n} قطعة)`,size:"—",qty:1,orig:R.total_aed,sale:R.total_aed,img:"",basket:true,count:n,read_id:R.read_id}
+                   :{link:lm[0],name:`سلة شي ان كاملة (${n} قطعة)`,size:"—",qty:1,orig:0,sale:0,img:"",basket:true,count:n});saveCart();draft={};flash="انضافت سلتك ✓";go("cart");return;
+      }
+      const it={link:$("dLink").value.trim(),name:$("dName").value.trim(),orig:+draft.orig||0,sale:Math.min(+draft.sale||+draft.orig||0,+draft.orig||0),size:$("dSize").value.trim()||"—",img:draft.img||"",qty:Math.min(20,Math.max(1,+$("dQty").value||1))};
+      const lm=it.link.match(LINK_RE);
+      if(!lm){$("err").textContent="الصق رابط القطعة من شي ان.";return}
+      it.link=lm[0];
+      if(!it.name){$("err").textContent="اكتب شنو القطعة.";return}
+      if(it.sale>it.orig)it.sale=it.orig;
+      cart.push(it);saveCart();draft={};flash="انضافت للسلة ✓";go("cart");};
+    return;
+  }
+  if(tab==="cart"){
+    if(!cart.length){el.innerHTML=`<p class="empty">السلة فارغة. ارجع لشي ان واختار اللي يعجبك.</p><button class="btn ghost" type="button" id="goAdd">أضف قطعة</button>`;$("goAdd").onclick=()=>go("add");return}
+    const sale=cart.reduce((a,i)=>a+i.sale*i.qty,0),orig=cart.reduce((a,i)=>a+i.orig*i.qty,0),c=bestCoupon(sale);
+    const allP=cart.every(i=>i.basket&&(i.read_id||i.req)&&i.sale>0),pcs=cart.reduce((a,i)=>a+(i.basket?+i.count||1:i.qty),0);
+    const nextC=coupons.filter(x=>+x.min_aed>sale).sort((a,b)=>a.min_aed-b.min_aed)[0];
+    el.innerHTML=`${flash?`<div class="toast">${flash}</div>`:""}<h3>سلتك</h3>
+      ${cart.map((i,k)=>`<div class="line"><div class="h">${i.img?`<img src="${esc(i.img)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:8px;flex:none">`:""}<b style="flex:1">${esc(i.name)}</b><button type="button" data-k="${k}" aria-label="احذف">✕</button></div>
+        ${i.basket?`<p class="sub">${i.count} قطعة</p>${(i.read_id||i.req)&&i.sale>0?`<p class="num"><b>${aed(i.sale)}</b></p>`:`<p class="sub">حامد يفتح سلتك ويسعّرها</p>`}</div>`:`<p class="sub">${esc(i.size)} · العدد ${i.qty}</p>${!(i.orig>0)?`<p class="sub">حامد يسعّرها</p></div>`:`
+        <p class="num">${i.sale<i.orig?`<s>${aed(i.orig*i.qty)}</s> `:""}<b>${aed(i.sale*i.qty)}</b>${i.sale<i.orig?` <span class="save">-${Math.round((1-i.sale/i.orig)*100)}%</span>`:""}</p></div>`}`}`).join("")}
+      ${allP?`<h3>سعرك</h3>${estBox(estimate(sale,pcs,shipMode))}`:sale>0?`<div class="quote"><div class="q"><span>المجموع التقريبي للبضاعة</span><span class="num">${aed(sale)}</span></div>
+        ${c?`<div class="q d"><span>كوبون ${esc(c.code)} (${+c.pct}%)</span><span class="num">-${aed(sale*c.pct/100)}</span></div>`:""}
+        ${orig>sale||c?`<div class="saved">موفّر لحد هسه ${aed(orig-sale+(c?sale*c.pct/100:0))}</div>`:""}</div>`:""}
+      ${nextC&&sale>0&&!allP?`<p class="sub">ضيف ${aed(nextC.min_aed-sale)} وتاخذ خصم ${+nextC.pct}% بكوبون ${esc(nextC.code)}.</p>`:""}
+      ${settings.ship_sea_per_cbm==null?"":`<div class="card"><h3>طريقة الشحن</h3><div class="two">
+        <button type="button" class="opt" data-ship="air" aria-pressed="${shipMode==="air"}">✈️ جوي<small>أسرع</small></button>
+        <button type="button" class="opt" data-ship="sea" aria-pressed="${shipMode==="sea"}">🚢 بحري<small>أرخص وياخذ وقت أكثر</small></button></div>
+        <p class="sub">${allP?"الشحن ينحسب لمن توصل الشحنة للعراق.":"سعر الشحن ينضاف لمن توصل الشحنة للعراق."}</p></div>`}
+      <div class="card"><h3>معلومات التوصيل</h3>
+        <div class="field"><label for="cName">الاسم</label><input id="cName" autocomplete="name" value="${esc(me.name)}"></div>
+        <div class="field"><label for="cPhone">رقم الموبايل</label><input id="cPhone" class="ltr" inputmode="tel" autocomplete="tel" placeholder="07xx xxx xxxx" value="${esc(me.phone)}"></div>
+        <div class="two"><div class="field"><label for="cCity">المحافظة</label><input id="cCity" value="${esc(me.city)}"></div>
+        <div class="field"><label for="cAddr">المنطقة / أقرب نقطة دالة</label><input id="cAddr" value="${esc(me.address)}"></div></div>
+        <div class="field"><label for="cNote">ملاحظة (اختياري)</label><input id="cNote"></div></div>
+      <p class="err" id="err"></p>
+      <button class="btn" type="button" id="send">${allP&&shipMode!=="sea"?"أكّد طلبي بهذا السعر":"أرسل طلبي"}</button>
+      <p class="sub">${allP?"الشحن يوزنونه لمن توصل طلبيتك للعراق وينضاف لحسابك، ونبلغك بيه قبل التوصيل.":"السعر بالدينار يوصلك بعد المراجعة، والشحن ينضاف لمن يوصل العراق."}</p>`;
+    flash="";
+    el.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{cart.splice(+b.dataset.k,1);saveCart();render()});
+    el.querySelectorAll("[data-ship]").forEach(b=>b.onclick=()=>{shipMode=b.dataset.ship;store.set("ship",shipMode);el.querySelectorAll("[data-ship]").forEach(x=>x.setAttribute("aria-pressed",x===b));if(allP)render()});
+    $("send").onclick=async()=>{
+      me={name:$("cName").value.trim(),phone:$("cPhone").value.trim(),city:$("cCity").value.trim(),address:$("cAddr").value.trim()};
+      if(me.name.length<2||!me.city){$("err").textContent="اكتب اسمك ومحافظتك.";return}
+      if(!/^(0?7\d{9}|9647\d{9})$/.test(me.phone.replace(/\D/g,""))){$("err").textContent="اكتب رقم موبايل عراقي صحيح، مثل 07701234567.";return}
+      if(!db){$("err").textContent="الموقع بعده مو مربوط، جرّب بعدين.";return}
+      store.set("me",me);$("send").disabled=true;$("send").textContent="دا يرسل…";
+      const args={p_name:me.name,p_phone:me.phone,p_city:me.city,p_address:me.address,p_note:$("cNote").value,p_items:cart};
+      let {data,error}=settings.ship_sea_per_cbm==null?await db.rpc("place_order",args):await db.rpc("place_order",{...args,p_ship_mode:shipMode});
+      // قاعدة بيانات قديمة بدون اختيار الشحن: نرسل بدونه ونكتبه بالملاحظة
+      if(error&&/function|schema cache/i.test(error.message||""))({data,error}=await db.rpc("place_order",{...args,p_note:(args.p_note+" · شحن "+(shipMode==="sea"?"بحري":"جوي")).trim()}));
+      if(error){$("err").textContent=error.message||"صار خطأ، جرّب مرة ثانية.";$("send").disabled=false;$("send").textContent="أرسل طلبي";return}
+      const row=Array.isArray(data)?data[0]:data,hadPrice=allP;codes.push(row.code);store.set("codes",codes);
+      if(preq&&cart.some(i=>i.req===preq.code)){preq=null;store.set("preq",null);calcStage="form"}
+      cart=[];saveCart();await loadOrders();const placed=orders.find(o=>o.code===row.code);
+      flash=placed&&placed.status==="accepted"?`تم تأكيد طلبك ✓ رقم الطلب ${row.id}. راح نتواصل وياك.`:hadPrice?`انرسل طلبك ✓ رقم الطلب ${row.id}. نراجعه ونأكدلك قريباً.`:`انرسل طلبك. رقم الطلب ${row.id}، ونرجعلك بالسعر قريباً.`;go("orders");
+      // بعد ما ينحفظ بالنظام نفتح الواتساب برسالة جاهزة
+      const wa=waNum(settings.whatsapp);if(wa){const txt=[`مرحبا، سويت طلب من ${settings.shop_name||"الموقع"}`,`رقم الطلب: ${row.id} (كود ${row.code})`,
+        placed&&placed.status==="accepted"?`السعر النهائي: ${iqd(placed.total_iqd)}`:hadPrice?"بانتظار التأكيد":"بانتظار التسعير",`الاسم: ${me.name} · ${me.city}`].join("\n");
+        const u=`https://wa.me/${wa}?text=${encodeURIComponent(txt)}`;const w=window.open(u,"_blank");if(!w)location.href=u}};
+    return;
+  }
+  // orders
+  el.innerHTML=`${flash?`<div class="toast">${flash}</div>`:""}${orders.length?orders.map(o=>{
+    const items=o.items.map(i=>`${esc(i.name)} (${esc(i.size)}) × ${i.qty}`).join("<br>");
+    if(o.status==="pending")return`<div class="card order"><div class="h"><b>طلب #${o.id}</b><span class="pill wait">${+o.sale_aed>0&&o.items.every(i=>i.basket)?"بانتظار التأكيد":"بانتظار التسعير"}</span></div><p class="sub">${items}</p></div>`;
+    if(o.status==="rejected"||o.status==="cancelled")return`<div class="card order"><div class="h"><b>طلب #${o.id}</b><span class="pill off">${o.status==="rejected"?"مرفوض":"ملغي"}</span></div><p class="sub">${items}</p>${o.admin_note?`<p class="sub">${esc(o.admin_note)}</p>`:""}</div>`;
+    const itemDisc=(o.orig_aed-o.sale_aed)*(o.goods_iqd/((o.sale_aed*(1-(o.coupon_pct||0)/100))||1));
+    const box=`<div class="quote">
+      <div class="q"><span>السعر الأصلي</span><span class="num"><s>${iqd(+o.goods_iqd+ +o.saved_iqd)}</s></span></div>
+      ${+o.saved_iqd>0?`<div class="q d"><span>خصومات${o.coupon_code?` وكوبون ${esc(o.coupon_code)}`:""}</span><span class="num">-${iqd(o.saved_iqd)}</span></div>`:""}
+      <div class="q"><span>الشحن للعراق ${o.ship_mode==="sea"?"(بحري 🚢)":"(جوي ✈️)"}</span>${+o.ship_iqd>0?`<span class="num">${iqd(o.ship_iqd)}</span>`:`<span class="sub">ينحسب لمن يوصل العراق</span>`}</div>
+      <div class="q"><span>خدمة الطلب</span><span class="num">${iqd(o.comm_iqd)}</span></div>
+      <div class="q"><span>التوصيل</span><span class="num">${iqd(o.delivery_iqd)}</span></div>
+      <div class="q t"><span>${+o.ship_iqd>0?"المجموع":"المجموع (بدون الشحن)"}</span><span class="num">${iqd(o.total_iqd)}</span></div></div>
+      ${+o.saved_iqd>0?`<div class="saved">وفّرت ${iqd(o.saved_iqd)} بالخصومات</div>`:""}${o.admin_note?`<p class="sub">${esc(o.admin_note)}</p>`:""}`;
+    if(o.status==="quoted")return`<div class="card order"><div class="h"><b>طلب #${o.id}</b><span class="pill new">وصل السعر</span></div><p class="sub">${items}</p>${box}
+      <button class="btn" type="button" data-acc="${esc(o.code)}">موافق، أريد أطلبه</button><p class="sub">بعد الموافقة نتواصل وياك لدفع العربون ${iqd(o.deposit_iqd)}.</p></div>`;
+    return`<div class="card order"><div class="h"><b>طلب #${o.id}</b><span class="num">${iqd(o.total_iqd)}</span></div><p class="sub">${items}</p>
+      ${+o.paid_iqd>0?`<p class="sub">✓ دفعت لحد هسه: <b class="num">${iqd(o.paid_iqd)}</b></p>`:`<p class="sub">العربون: ${o.deposit_paid?"مدفوع ✓":`بانتظار الدفع (${iqd(o.deposit_iqd)})`}</p>`}
+      ${o.stage<4?`<p class="sub">💵 المتبقي تدفعه نقداً من تستلم: <b class="num">${iqd(Math.max(0,o.total_iqd-(+o.paid_iqd>0?o.paid_iqd:(o.deposit_paid?o.deposit_iqd:0))))}</b>${+o.ship_iqd>0?` <span>(ويّا الشحن ${iqd(o.ship_iqd)})</span>`:" + الشحن لمن يوصل العراق"}</p>`:`<p class="sub">✓ تسلّمت طلبك. شكراً لثقتك!</p>`}
+      ${o.eta&&o.stage<4?`<p class="sub">📦 يوصلك تقريباً: <b>${new Date(o.eta+"T12:00").toLocaleDateString("ar-IQ",{weekday:"long",day:"numeric",month:"long"})}</b></p>`:""}
+      ${o.tracking_no&&o.stage<4?`<a class="btn ghost" href="https://t.17track.net/ar#nums=${encodeURIComponent(o.tracking_no)}" target="_blank" rel="noopener">📍 تتبّع شحنتك</a><p class="sub" style="text-align:center">رقم التتبع: <bdi class="ltr">${esc(o.tracking_no)}</bdi></p>`:""}
+      <ul class="track">${STAGES.map((s,i)=>`<li class="${i<=o.stage&&(o.stage>0||o.deposit_paid||+o.paid_iqd>0)?"done":""}">${s}</li>`).join("")}</ul></div>`;
+  }).join(""):`<p class="empty">${codes.length?"دا نحمّل طلباتك…":"ماكو طلبات بعد."}</p>`}
+  ${codes.length?`<button class="btn ghost" type="button" id="refresh">حدّث</button>`:""}`;
+  flash="";
+  el.querySelectorAll("[data-acc]").forEach(b=>b.onclick=async()=>{b.disabled=true;
+    const {error}=await db.rpc("accept_order",{p_phone:me.phone,p_code:b.dataset.acc});
+    if(error){b.disabled=false;alertBox(error.message);return}
+    flash="تم. راح نتواصل وياك لدفع العربون.";await loadOrders();render();});
+  if($("refresh"))$("refresh").onclick=async()=>{await loadOrders();render()};
+}
+function alertBox(t){const p=document.createElement("p");p.className="err";p.textContent=t;$("view").prepend(p)}
+
+async function loadOrders(){
+  if(!db||!codes.length||!me.phone)return;
+  const {data}=await db.rpc("track_orders",{p_phone:me.phone,p_codes:codes});
+  if(data)orders=data;
+}
+async function boot(){
+  render();
+  if(!db)return;
+  const [s,c]=await Promise.all([db.from("settings").select("*").eq("id",1).single(),db.from("coupons").select("*").eq("active",true)]);
+  if(s.data){settings=s.data;$("shopName").textContent=settings.shop_name;document.title=settings.shop_name;
+    shopTheme(settings.shop_theme);try{localStorage.setItem("shop_theme",settings.shop_theme||"lux")}catch{}}
+  if(c.data)coupons=c.data;
+  await loadOrders();render();
+  if(preq&&!preq.priced){checkPrice();startPoll()}
+}
+if(preq&&preq.code&&tab==="home")tab="calc";
+document.querySelector("nav.tabs").onclick=async e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.tab==="orders")await loadOrders();go(b.dataset.tab)};
+boot();
+</script>
+</body>
+</html>
