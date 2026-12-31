@@ -153,6 +153,8 @@ async function confirmPick(){
   preq={code:res.code,link:calcData.link,at:Date.now(),priced:{total_aed:+res.total_aed,pieces:+res.pieces}};store.set("preq",preq);
   calcErr="";calcData={};calcStage="priced";render();scrollTo(0,0);
 }
+// السيرفر يعرف بلد السلة من رابطها، بالخلفية وبدون ما ينتظر الزبون
+const tellCountry=o=>{db.functions.invoke("link-quote",{body:{action:"country",...o}}).catch(()=>{})};
 async function requestPrice(){
   calcData.link=(($("qLink")&&$("qLink").value)||calcData.link||"").trim();
   const lm=calcData.link.match(LINK_RE);
@@ -165,7 +167,7 @@ async function requestPrice(){
   const {data,error}=await db.rpc("request_price",{p_link:lm[0],p_phone:ph});
   if(error){calcErr=error.message||"صار خطأ، جرّب مرة ثانية.";render();return}
   const row=Array.isArray(data)?data[0]:data;
-  preq={code:row.code,link:lm[0],at:Date.now()};store.set("preq",preq);
+  preq={code:row.code,link:lm[0],at:Date.now()};store.set("preq",preq);tellCountry({code:row.code});
   calcErr="";calcData={};calcStage="waiting";render();scrollTo(0,0);startPoll();
 }
 async function checkPrice(){
@@ -182,6 +184,7 @@ async function checkPrice(){
 // سعر تلقائي قديم والمحل صار يدوي: نرسل نفس السلة لصاحب المحل
 async function renewQuote(){const {data,error}=await db.rpc("check_price",{p_code:preq.code});if(error)return;const r=Array.isArray(data)?data[0]:data;if(!r||r.status!=="expired")return;
   const link=preq.link;const q=await db.rpc("request_price",{p_link:link,p_phone:me.phone||""});const row=Array.isArray(q.data)?q.data[0]:q.data;
+  if(row)tellCountry({code:row.code});
   preq=row?{code:row.code,link,at:Date.now()}:null;store.set("preq",preq);calcStage=preq?"waiting":"form";if(preq)startPoll()}
 function startPoll(){stopPoll();pollT=setInterval(checkPrice,5000)}
 function stopPoll(){if(pollT){clearInterval(pollT);pollT=null}}
@@ -418,7 +421,7 @@ function render(){
       // قاعدة بيانات قديمة بدون اختيار الشحن: نرسل بدونه ونكتبه بالملاحظة
       if(error&&/function|schema cache/i.test(error.message||""))({data,error}=await db.rpc("place_order",{...args,p_note:(args.p_note+" · شحن "+(shipMode==="sea"?"بحري":"جوي")).trim()}));
       if(error){$("err").textContent=error.message||"صار خطأ، جرّب مرة ثانية.";$("send").disabled=false;$("send").textContent="أرسل طلبي";return}
-      const row=Array.isArray(data)?data[0]:data,hadPrice=allP;codes.push(row.code);store.set("codes",codes);
+      const row=Array.isArray(data)?data[0]:data,hadPrice=allP;codes.push(row.code);store.set("codes",codes);if(cart.some(i=>i.basket&&!i.req))tellCountry({order:row.code});
       if(preq&&cart.some(i=>i.req===preq.code)){preq=null;store.set("preq",null);calcStage="form"}
       cart=[];saveCart();await loadOrders();const placed=orders.find(o=>o.code===row.code);
       flash=placed&&placed.status==="accepted"?`تم تأكيد طلبك ✓ رقم الطلب ${row.id}. راح نتواصل وياك.`:hadPrice?`انرسل طلبك ✓ رقم الطلب ${row.id}. نراجعه ونأكدلك قريباً.`:`انرسل طلبك. رقم الطلب ${row.id}، ونرجعلك بالسعر قريباً.`;go("orders");
