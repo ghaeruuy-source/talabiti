@@ -46,6 +46,19 @@ const iqd=n=>Math.round(+n||0).toLocaleString("en-US")+" د.ع";
 // price_aed سعر واحد شامل يجي من السيرفر (shop_info). إذا ما وصل ما نعرض أي رقم
 let loaded=false;
 const price=()=>+settings.price_aed||0;
+const manual=()=>settings.pricing_mode==="manual";
+// باليدوي: سعر تلقائي محفوظ من قبل التبديل ما يبقى. السلة ترجع بدون سعر وصاحب المحل يسعّرها
+async function freshMode(){
+  const {data}=await db.rpc("shop_info");if(data)settings=data;
+  if(!manual())return false;
+  let changed=false;
+  for(const i of cart){if(!i.basket||!(+i.sale>0))continue;
+    let old=!i.req;if(i.req){const {data:d,error}=await db.rpc("check_price",{p_code:i.req});if(error)continue;const r=Array.isArray(d)?d[0]:d;old=!r||r.status==="expired"}
+    if(old){delete i.req;delete i.read_id;i.orig=i.sale=0;changed=true}}
+  for(const i of cart)if(!i.basket&&(+i.orig>0||+i.sale>0)){i.orig=i.sale=0;changed=true}
+  if(changed)saveCart();
+  return changed;
+}
 const noPrice=()=>loaded?"السعر ما تحمّل، حدّث الصفحة":"دا نحمّل السعر…";
 const aed=n=>price()?iqd(Math.round((+n||0)*price()/250)*250):noPrice();
 const STAGES=["انطلب من شي ان","بالطريق للعراق","وصل المخزن","بالتوصيل","تسلّم"];
@@ -104,6 +117,7 @@ async function runQuote(){
   let res=null;
   try{const [{data,error}]=await Promise.all([db.functions.invoke("cart-price",{body:{image:calcData.imgData}}),new Promise(z=>setTimeout(z,1800))]);res=error?null:data}catch{}
   clearTimeout(t1);clearTimeout(t2);
+  if(res&&res.manual){settings.pricing_mode="manual";calcData={link:calcData.link};calcStage="form";render();await requestPrice();return}
   if(res&&res.ok&&res.read_id){calcData.read=res;calcStage="result"}
   else{calcStage="form";calcErr=res&&res.nokey?"التسعير الفوري مو مفعّل بعد. أضف سلتك من «أضف قطعة» وصاحب الصفحة يسعّرها.":(res&&res.reason)||"ما كدرنا نقرا صورة سلتك. جرّب سكرين شوت أوضح وبيه المجموع."}
   if(tab==="calc")render();
@@ -114,6 +128,7 @@ async function instantQuote(){
   const lm=calcData.link.match(LINK_RE);
   if(!lm){calcErr="الصق رابط سلتك من شي ان.";render();return}
   if(!db){calcErr="الموقع بعده مو مربوط، جرّب بعدين.";render();return}
+  if(manual()){await requestPrice();return}
   const ph=(($("qPhone")&&$("qPhone").value)||"").trim();
   if(ph&&!/^(0?7\d{9}|9647\d{9})$/.test(ph.replace(/\D/g,""))){calcErr="اكتب رقم موبايل عراقي صحيح، أو خليه فارغ.";render();return}
   if(ph){me.phone=ph;store.set("me",me)}
@@ -124,6 +139,7 @@ async function instantQuote(){
   try{const {data,error}=await db.functions.invoke("link-quote",{body:{action:"read",text:calcData.link}});res=error?null:data}catch{}
   clearTimeout(t1);clearTimeout(t2);
   if(res&&res.ok){calcData.lq={id:res.id,items:res.items.map(x=>({...x,qty:1})),gone:res.unavailable||[],total:res.total_count};calcStage="pick";render();scrollTo(0,0);return}
+  if(res&&res.manual)settings.pricing_mode="manual";
   // ما انقرت: نرجع للتسعير اليدوي حتى الزبون ما يوگف
   calcStage="form";render();await requestPrice();
 }
@@ -132,6 +148,7 @@ async function confirmPick(){
   const b=$("lqGo");if(b){b.disabled=true;b.textContent="دنحسب السعر…"}
   let res=null;
   try{const {data,error}=await db.functions.invoke("link-quote",{body:{action:"price",id:L.id,qty:L.items.map(x=>x.qty),phone:calcData.phone||me.phone||""}});res=error?null:data}catch{}
+  if(res&&res.manual){settings.pricing_mode="manual";calcData={link:calcData.link};calcStage="form";render();await requestPrice();return}
   if(!res||!res.ok){calcErr=(res&&res.reason)||"صار خطأ، جرّب مرة ثانية.";if(/انتهت/.test(calcErr)){calcData.lq=null;calcStage="form"}render();return}
   preq={code:res.code,link:calcData.link,at:Date.now(),priced:{total_aed:+res.total_aed,pieces:+res.pieces}};store.set("preq",preq);
   calcErr="";calcData={};calcStage="priced";render();scrollTo(0,0);
@@ -153,7 +170,7 @@ async function requestPrice(){
 }
 async function checkPrice(){
   if(!db||!preq||!preq.code||preq.priced)return;
-  const {data}=await db.rpc("check_price",{p_code:preq.code});
+  const {data,error}=await db.rpc("check_price",{p_code:preq.code});if(error)return;
   const r=Array.isArray(data)?data[0]:data;
   if(!r){preq=null;store.set("preq",null);calcStage="form";stopPoll();if(tab==="calc")render();return}
   if(r.status==="priced"&&!r.used){preq.priced={total_aed:+r.total_aed,pieces:+r.pieces};store.set("preq",preq);calcStage="priced";stopPoll();
@@ -162,6 +179,10 @@ async function checkPrice(){
   else if(r.status==="rejected"){calcErr=r.admin_note||"ما كدرنا نسعّر هالسلة. تأكد من الرابط أو راسلنا واتساب.";preq=null;store.set("preq",null);calcStage="form";stopPoll();if(tab==="calc")render()}
   else if(r.used){preq=null;store.set("preq",null);calcStage="form";stopPoll()}
 }
+// سعر تلقائي قديم والمحل صار يدوي: نرسل نفس السلة لصاحب المحل
+async function renewQuote(){const {data,error}=await db.rpc("check_price",{p_code:preq.code});if(error)return;const r=Array.isArray(data)?data[0]:data;if(!r||r.status!=="expired")return;
+  const link=preq.link;const q=await db.rpc("request_price",{p_link:link,p_phone:me.phone||""});const row=Array.isArray(q.data)?q.data[0]:q.data;
+  preq=row?{code:row.code,link,at:Date.now()}:null;store.set("preq",preq);calcStage=preq?"waiting":"form";if(preq)startPoll()}
 function startPoll(){stopPoll();pollT=setInterval(checkPrice,5000)}
 function stopPoll(){if(pollT){clearInterval(pollT);pollT=null}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&preq&&!preq.priced)checkPrice()});
@@ -289,33 +310,33 @@ function render(){
         <div class="field"><label for="qLink">رابط سلتك من شي ان</label><input id="qLink" class="ltr" inputmode="url" placeholder="https://onelink.shein.com/..." value="${esc(calcData.link||"")}"></div>
         <button class="btn ghost" type="button" id="qPaste">📋 الصق الرابط</button>
         <div class="field"><label for="qPhone">رقم موبايلك (اختياري، حتى نراسلك إذا احتجنا)</label><input id="qPhone" class="ltr" inputmode="tel" placeholder="07xx xxx xxxx" value="${esc(me.phone||"")}"></div>
-        <details ${calcData.imgData?"open":""}><summary class="sub" style="cursor:pointer">📷 عندك صورة سلتك وبيها المجموع؟ ارفعها وشوف السعر فوراً</summary>
+        ${manual()?"":`<details ${calcData.imgData?"open":""}><summary class="sub" style="cursor:pointer">📷 عندك صورة سلتك وبيها المجموع؟ ارفعها وشوف السعر فوراً</summary>
           <label class="drop ${calcData.imgData?"has":""}" for="qImg"><span class="big">${calcData.imgData?"✓":"📷"}</span>
             <span>${calcData.imgData?"انضافت صورة سلتك — اضغط حتى تغيّرها":"ارفع سكرين شوت للسلة وبيها المجموع"}</span></label>
-          <input id="qImg" type="file" accept="image/*" hidden></details>
+          <input id="qImg" type="file" accept="image/*" hidden></details>`}
         ${calcErr?`<p class="err">${esc(calcErr)}</p>`:""}
-        <button class="btn" type="button" id="qGo">شوف السعر ←</button>
+        <button class="btn" type="button" id="qGo">${manual()?"أرسل السلة للتسعير ←":"شوف السعر ←"}</button>
         <p class="sub" style="text-align:center">🔒 ما نحتاج حسابك ولا الباسورد — بس رابط السلة.</p></div>
-      <div class="card"><h3>شلون أنسخ رابط سلتي؟</h3><ol class="howto"><li>افتح تطبيق شي ان وروح للسلة</li><li>اضغط زر المشاركة ↗ واختار نسخ الرابط</li><li>الصقه فوك واضغط «شوف السعر»</li></ol></div></div>`;
+      <div class="card"><h3>شلون أنسخ رابط سلتي؟</h3><ol class="howto"><li>افتح تطبيق شي ان وروح للسلة</li><li>اضغط زر المشاركة ↗ واختار نسخ الرابط</li><li>الصقه فوك واضغط «${manual()?"أرسل السلة للتسعير":"شوف السعر"}»</li></ol></div></div>`;
     $("qPaste").onclick=async()=>{try{const t=await navigator.clipboard.readText(),u=t.match(LINK_RE);$("qLink").value=u?u[0]:t}catch{calcErr="المتصفح ما سمح. اضغط مطولاً بالخانة واختار لصق.";calcData.link=$("qLink").value;render()}};
-    $("qImg").onchange=async()=>{const f=$("qImg").files[0];if(!f)return;calcData.link=$("qLink").value;try{calcData.imgData=await shrink(f);calcErr=""}catch{calcErr="ما كدرنا نفتح الصورة، جرّب صورة ثانية."}render()};
+    if($("qImg"))$("qImg").onchange=async()=>{const f=$("qImg").files[0];if(!f)return;calcData.link=$("qLink").value;try{calcData.imgData=await shrink(f);calcErr=""}catch{calcErr="ما كدرنا نفتح الصورة، جرّب صورة ثانية."}render()};
     $("qLink").onchange=$("qLink").onpaste=()=>setTimeout(()=>{const q=$("qLink");if(!q)return;const u=q.value.match(LINK_RE);if(u)q.value=u[0]},0);
-    $("qGo").onclick=()=>calcData.imgData?runQuote():instantQuote();
+    $("qGo").onclick=()=>calcData.imgData&&!manual()?runQuote():instantQuote();
     return;
   }
   if(tab==="add"){
     const C=!!draft.cart;
     el.innerHTML=`<div class="two"><button type="button" class="btn ${C?"ghost":""}" id="mItem">قطعة وحدة</button><button type="button" class="btn ${C?"":"ghost"}" id="mCart">سلة كاملة</button></div>
       <h3>${C?"أرسل سلتك من شي ان":"أضف قطعة من شي ان"}</h3>${!C&&draft.img?`<img src="${esc(draft.img)}" alt="" style="width:100%;max-height:260px;object-fit:contain;border-radius:12px;background:var(--card)">`:""}
-      ${C?`<p class="sub">١) بتطبيق شي ان افتح السلة ← زر المشاركة ↗ ← نسخ الرابط، والصقه هنا.<br>٢) صوّر سلتك (سكرين شوت) وبيها المجموع، وارفعها، ويطلعلك السعر النهائي بالدينار فوراً.</p>`:(draft.link?`<p class="sub">✓ وصلت القطعة. اكتب القياس واللون مثل ما اخترتها بشي ان.</p>`:"")}
+      ${C?`<p class="sub">١) بتطبيق شي ان افتح السلة ← زر المشاركة ↗ ← نسخ الرابط، والصقه هنا.<br>${manual()?"٢) اضغط «أرسل الرابط للتسعير»، ويوصلك السعر بالدينار خلال دقائق.":"٢) صوّر سلتك (سكرين شوت) وبيها المجموع، وارفعها، ويطلعلك السعر النهائي بالدينار فوراً."}</p>`:(draft.link?`<p class="sub">✓ وصلت القطعة. اكتب القياس واللون مثل ما اخترتها بشي ان.</p>`:"")}
       <div class="field"><label for="dLink">${C?"رابط السلة":"رابط القطعة"}</label><input id="dLink" class="ltr" inputmode="url" placeholder="الصق الرابط هنا" value="${esc(draft.link)}"></div>
       ${draft.link?"":`<button class="btn ghost" type="button" id="dPaste">📋 الصق الرابط</button>`}
-      ${C?`<button class="btn" type="button" id="dNow">⚡ شوف السعر فوراً من الرابط</button><p class="sub" style="text-align:center">أو ارفع صورة سلتك:</p>`:""}
-      ${C?`<label class="btn ghost" for="dImg" id="dImgL" style="cursor:pointer">📷 ${draft.read?"غيّر صورة السلة":"ارفع صورة سلتك"}</label><input id="dImg" type="file" accept="image/*" hidden>
+      ${C?`<button class="btn" type="button" id="dNow">${manual()?"أرسل الرابط للتسعير":"⚡ شوف السعر فوراً من الرابط"}</button>${manual()?"":`<p class="sub" style="text-align:center">أو ارفع صورة سلتك:</p>`}`:""}
+      ${C?`${manual()?"":`<label class="btn ghost" for="dImg" id="dImgL" style="cursor:pointer">📷 ${draft.read?"غيّر صورة السلة":"ارفع صورة سلتك"}</label><input id="dImg" type="file" accept="image/*" hidden>`}
          <div id="dEst">${draft.read?readBox(draft.read):draft.readMsg?`<p class="sub">${esc(draft.readMsg)}</p>`:""}</div>
          ${draft.read?"":`<div class="field"><label for="dCount">كم قطعة بالسلة؟</label><input id="dCount" type="text" inputmode="decimal" data-num min="1" max="200" inputmode="numeric" value="${esc(draft.count||"")}"></div>`}`
          :`<div class="field"><label for="dName">شنو القطعة؟</label><input id="dName" value="${esc(draft.name)}" placeholder="مثلاً: فستان أسود"></div>`}
-      ${!C&&+draft.orig>0?`<p class="num">${+draft.sale>0&&+draft.sale<+draft.orig?`<s>${aed(draft.orig)}</s> <b>${aed(draft.sale)}</b>`:`<b>${aed(draft.orig)}</b>`} <span class="sub">تقريباً</span></p>`:""}
+      ${!C&&!manual()&&+draft.orig>0?`<p class="num">${+draft.sale>0&&+draft.sale<+draft.orig?`<s>${aed(draft.orig)}</s> <b>${aed(draft.sale)}</b>`:`<b>${aed(draft.orig)}</b>`} <span class="sub">تقريباً</span></p>`:""}
       ${C?"":`<div class="two">
         <div class="field"><label for="dSize">القياس واللون</label><input id="dSize" value="${esc(draft.size)}" placeholder="M، أسود"></div>
         <div class="field"><label for="dQty">العدد</label><input id="dQty" type="text" inputmode="decimal" data-num min="1" max="20" value="${esc(draft.qty||1)}"></div>
@@ -343,11 +364,11 @@ function render(){
       if(C){
         const lm=$("dLink").value.match(LINK_RE),R=draft.read,n=R?R.pieces:Math.round(+$("dCount").value||0);
         if(!lm){$("err").textContent="الصق رابط سلتك من شي ان.";return}
-        if(!(n>0)){$("err").textContent="ارفع صورة سلتك، أو اكتب كم قطعة بيها.";return}
+        if(!(n>0)){$("err").textContent=manual()?"اكتب كم قطعة بالسلة.":"ارفع صورة سلتك، أو اكتب كم قطعة بيها.";return}
         cart.push(R?{link:lm[0],name:`سلة شي ان كاملة (${n} قطعة)`,size:"—",qty:1,orig:R.total_aed,sale:R.total_aed,img:"",basket:true,count:n,read_id:R.read_id}
                    :{link:lm[0],name:`سلة شي ان كاملة (${n} قطعة)`,size:"—",qty:1,orig:0,sale:0,img:"",basket:true,count:n});saveCart();draft={};flash="انضافت سلتك ✓";go("cart");return;
       }
-      const it={link:$("dLink").value.trim(),name:$("dName").value.trim(),orig:+draft.orig||0,sale:Math.min(+draft.sale||+draft.orig||0,+draft.orig||0),size:$("dSize").value.trim()||"—",img:draft.img||"",qty:Math.min(20,Math.max(1,+$("dQty").value||1))};
+      const it={link:$("dLink").value.trim(),name:$("dName").value.trim(),orig:manual()?0:+draft.orig||0,sale:manual()?0:Math.min(+draft.sale||+draft.orig||0,+draft.orig||0),size:$("dSize").value.trim()||"—",img:draft.img||"",qty:Math.min(20,Math.max(1,+$("dQty").value||1))};
       const lm=it.link.match(LINK_RE);
       if(!lm){$("err").textContent="الصق رابط القطعة من شي ان.";return}
       it.link=lm[0];
@@ -391,6 +412,7 @@ function render(){
       if(!/^(0?7\d{9}|9647\d{9})$/.test(me.phone.replace(/\D/g,""))){$("err").textContent="اكتب رقم موبايل عراقي صحيح، مثل 07701234567.";return}
       if(!db){$("err").textContent="الموقع بعده مو مربوط، جرّب بعدين.";return}
       store.set("me",me);$("send").disabled=true;$("send").textContent="دا يرسل…";
+      if(await freshMode()){render();$("err").textContent="صاحب المحل صار يسعّر الطلبات بنفسه، فشلنا السعر القديم. اضغط إرسال ويرجعلك بالسعر.";return}
       const args={p_name:me.name,p_phone:me.phone,p_city:me.city,p_address:me.address,p_note:$("cNote").value,p_items:cart};
       let {data,error}=settings.ship_sea_per_cbm==null?await db.rpc("place_order",args):await db.rpc("place_order",{...args,p_ship_mode:shipMode});
       // قاعدة بيانات قديمة بدون اختيار الشحن: نرسل بدونه ونكتبه بالملاحظة
@@ -452,6 +474,7 @@ async function boot(){
     shopTheme(settings.shop_theme);try{localStorage.setItem("shop_theme",settings.shop_theme||"lux")}catch{}}
   if(c.data)coupons=c.data;
   await loadOrders();render();
+  if(manual()){if(preq&&preq.priced)await renewQuote();if(await freshMode())flash="تغيّر التسعير: صاحب المحل يسعّر سلتك ويرجعلك.";render()}
   if(preq&&!preq.priced){checkPrice();startPoll()}
 }
 if(preq&&preq.code&&tab==="home")tab="calc";
